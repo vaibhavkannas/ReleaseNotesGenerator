@@ -509,8 +509,9 @@ function handleGridPaste(e) {
     rows = rows.slice(1);
   } else {
     fieldMap = {};
-    FALLBACK_FIELD_ORDER.forEach((field, i) => { fieldMap[i] = field; });
+    detectHeaderlessOrder(rows).forEach((field, i) => { fieldMap[i] = field; });
   }
+  rows = rows.filter(r => !isStruckRow(r)); // crossed-out rows are not imported
   if (rows.length === 0) return;
 
   const body = document.getElementById("pasteGridBody");
