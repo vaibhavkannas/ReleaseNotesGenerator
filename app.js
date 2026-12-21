@@ -2409,6 +2409,7 @@ function serializeFormState() {
     appSettingsText: document.getElementById("appSettingsText").value,
     webConfigText: document.getElementById("webConfigText").value,
     pasteGridRows: getGridRowsData(),
+    crossSiteV: 2, // drafts saved before this had Cross-Site defaulted to "Yes"; don't restore those
   };
   SITES.forEach(site => {
     const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
@@ -2440,7 +2441,7 @@ function restoreFormState(state) {
     card.querySelector('[data-field="releaseDate"]').value = d.releaseDateIso || "";
     if (d.releaseType) card.querySelector('[data-field="releaseType"]').value = d.releaseType;
     if (d.hotfix) card.querySelector('[data-field="hotfix"]').value = d.hotfix;
-    if (d.crossSite) card.querySelector('[data-field="crossSite"]').value = d.crossSite;
+    card.querySelector('[data-field="crossSite"]').value = (state.crossSiteV === 2 && d.crossSite) ? d.crossSite : "";
     RRP_PACKAGES.forEach(pkg => {
       const sel = card.querySelector(`[data-rrp="${pkg.key}"]`);
       if (sel) sel.checked = !!(d.rrp && d.rrp[pkg.key] === "Yes");
