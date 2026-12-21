@@ -793,7 +793,7 @@ function isFormStateMeaningful(state) {
     if (d.releaseDateIso && d.releaseDateIso !== today) return true;
     if (d.releaseType && d.releaseType !== "Full Release") return true;
     if (d.hotfix && d.hotfix !== "No") return true;
-    if (site === "Partner Portal" && d.crossSite && d.crossSite !== "Yes") return true;
+    if (site === CROSS_SITE_SITE && d.crossSite) return true;
     if (d.pasteText && d.pasteText.trim() && d.pasteText.trim() !== pasteDetailsPlaceholderText()) return true;
     if (d.rrp && Object.values(d.rrp).some(v => v === "Yes")) return true;
   }
@@ -1084,7 +1084,7 @@ function buildChatMessageText(site) {
   lines.push(`Fx Version : ${v.fxVersion || "—"}`);
   lines.push(`Release date - ${v.releaseDateIso ? formatDateLong(v.releaseDateIso) : "—"}`);
   lines.push(`Hotfix - ${v.hotfix || "No"}`);
-  if (site === CROSS_SITE_SITE) lines.push(`Cross-Site (Core) - ${v.crossSite || "Yes"}`);
+  if (site === CROSS_SITE_SITE) lines.push(`Cross-Site (Core) - ${v.crossSite || "—"}`);
   lines.push(`Type - ${v.releaseType || "Full Release"}`);
 
   const yesPkgs = RRP_PACKAGES.filter(p => v.rrp[p.key] === "Yes").map(p => p.label);
@@ -1142,7 +1142,7 @@ function getSiteFormValues(site) {
     releaseDateIso: val("releaseDate"),
     releaseType: val("releaseType"),
     hotfix: val("hotfix"),
-    crossSite: val("crossSite") || "Yes",
+    crossSite: val("crossSite"),
     rrp,
   };
 }
@@ -1675,7 +1675,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
     RELEASE_TYPE: siteValues.releaseType,
     SITE_LABEL: SITE_LABELS[site] || site,
     HOTFIX: siteValues.hotfix,
-    CROSS_SITE: CROSS_SITE_VALUES.includes(siteValues.crossSite) ? siteValues.crossSite : "Yes",
+    CROSS_SITE: CROSS_SITE_VALUES.includes(siteValues.crossSite) ? siteValues.crossSite : "",
     MIGRATION_TEXT: globalValues.migrationText || "NA",
     E2E_TEXT: globalValues.e2eText || "NA",
     APPSETTINGS_TEXT: globalValues.appSettingsText || "NA",
@@ -2045,6 +2045,7 @@ async function onGenerate() {
     if (!v.productVersion) { showError(`${site}: Product version is required.`); highlightAndFocusField(card.querySelector('[data-field="productVersion"]')); return; }
     if (!v.fxVersion) { showError(`${site}: Framework version is required.`); highlightAndFocusField(card.querySelector('[data-field="fxVersion"]')); return; }
     if (!v.releaseDateIso) { showError(`${site}: Release date is required.`); highlightAndFocusField(card.querySelector('[data-field="releaseDate"]')); return; }
+    if (site === CROSS_SITE_SITE && !CROSS_SITE_VALUES.includes(v.crossSite)) { showError(`${site}: Cross-Site (Core) is required — choose Yes, No or Both.`); highlightAndFocusField(card.querySelector('[data-field="crossSite"]')); return; }
     siteValuesMap[site] = v;
   }
 
@@ -2364,7 +2365,7 @@ function onResetAll() {
     card.querySelector('[data-field="releaseDate"]').value = todayIso();
     card.querySelector('[data-field="releaseType"]').value = "Full Release";
     card.querySelector('[data-field="hotfix"]').value = "No";
-    card.querySelector('[data-field="crossSite"]').value = "Yes";
+    card.querySelector('[data-field="crossSite"]').value = "";
     RRP_PACKAGES.forEach(pkg => {
       const sel = card.querySelector(`[data-rrp="${pkg.key}"]`);
       if (sel) sel.checked = false;
