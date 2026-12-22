@@ -245,8 +245,16 @@ function jiraFetchBookmarklet(appUrl) {
   // address, so import straight away without asking again.
   var fromApp = window.name === "frng_jira" && !!urlJql;
   var jql = urlJql || lastJql;
-  if (!fromApp) jql = prompt("JQL query to import into Release Notes Generator:", jql);
+  if (!fromApp) jql = prompt("Fix version (e.g. 118.7.31.2), ticket keys, or a JQL:", jql);
   if (!jql || !jql.trim()) return;
+  // plain input is turned into a JQL: ticket keys, or one/more fix versions
+  (function () {
+    var t = jql.trim();
+    if (/[=~<>!()]/.test(t) || /\b(and|or|order\s+by|in|not|is)\b/i.test(t)) { jql = t; return; }
+    if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) { jql = "key in (" + t.split(/[\s,]+/).map(function (k) { return k.toUpperCase(); }).join(", ") + ") ORDER BY key ASC"; return; }
+    var q = t.split(",").map(function (v) { return '"' + v.trim().replace(/^["']|["']$/g, "").replace(/"/g, "") + '"'; });
+    jql = (q.length === 1 ? "fixVersion = " + q[0] : "fixVersion in (" + q.join(", ") + ")") + " ORDER BY key ASC";
+  })();
   try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
   var appWin = null, viaOpener = false;
   if (fromApp) {

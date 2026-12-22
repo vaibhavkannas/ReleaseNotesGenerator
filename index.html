@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=68" />
+<link rel="stylesheet" href="style.css?v=69" />
 </head>
 <body>
 <div class="app">
@@ -80,18 +80,9 @@
       <details class="jira-import" id="jiraImport" open>
         <summary>Import tickets from Jira</summary>
         <div class="jira-body">
-          <label class="jira-label" for="jiraQuery">Fix version, ticket keys or a JQL query</label>
-          <div class="jira-query-row">
-            <input type="text" id="jiraQuery" list="jiraHistory" autocomplete="off" spellcheck="false"
-              placeholder='e.g.  118.7.31.2   or   TIC03-101, TIC03-102   or   project = TIC03 AND fixVersion = "118.7.31.2"'>
-            <datalist id="jiraHistory"></datalist>
-            <button type="button" id="jiraOpenBtn" class="btn btn-primary">Open in Jira ↗</button>
-          </div>
-          <div id="jiraPreview" class="jira-preview" aria-live="polite"></div>
           <ol class="jira-steps">
-            <li><b>Open in Jira</b>: your search opens in a new Jira tab (you must be logged in).</li>
-            <li><b>Click your “Fetch Jira tickets” bookmark</b> in that tab.</li>
-            <li><b>Done</b>: the tickets fill the grid below. You do not need to paste anything.</li>
+            <li>On any Jira page, click your <b>Fetch Jira tickets</b> bookmark.</li>
+            <li>Type a <b>fix version</b> (e.g. 118.7.31.2), ticket keys, or a JQL, and press OK. The tickets fill the grid by themselves.</li>
           </ol>
           <div id="jiraStatus" class="jira-status" aria-live="polite"></div>
           <div id="jiraSetup" class="jira-setup">
@@ -549,10 +540,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=68"></script>
-<script src="app.js?v=68"></script>
-<script src="excel-grid.js?v=68"></script>
-<script src="shared-room.js?v=68"></script>
-<script src="extras.js?v=68"></script>
+<script src="parsers.js?v=69"></script>
+<script src="app.js?v=69"></script>
+<script src="excel-grid.js?v=69"></script>
+<script src="shared-room.js?v=69"></script>
+<script src="extras.js?v=69"></script>
 </body>
 </html>
