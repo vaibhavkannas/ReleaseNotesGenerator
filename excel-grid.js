@@ -828,11 +828,11 @@
     if (helpClose) helpClose.addEventListener("click", function () { help.hidden = true; });
     toggle.addEventListener("change", function () {
       setMode(toggle.checked);
-      try { localStorage.setItem(LS_MODE, toggle.checked ? "1" : "0"); } catch (e) {}
     });
 
-    var saved = true;
-    try { saved = localStorage.getItem(LS_MODE) !== "0"; } catch (e) {} // on unless the person turned it off
+    // Excel mode is always on. Adding ?plain=1 to the address opens the old plain grid
+    // (a fallback if something misbehaves); nothing is remembered between visits.
+    var saved = !/[?&]plain=1/.test(location.search);
     toggle.checked = saved;
     setMode(saved);
   }

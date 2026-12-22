@@ -1156,3 +1156,5 @@ body.room-guest #roomDeleteBtn,
 body.room-guest #uploadGridBtn,
 body.room-guest #clearGridBtn,
 body.room-guest #copyTicketTemplateBtn { display: none !important; }
+
+.more-menu-list > .xl-toggle { display: none; }
