@@ -1,18 +1,27 @@
-/* Shared live room for the ticket grid (opt-in).
+/* Shared live sheet for the ticket grid (opt-in).
  *
  * Nothing here runs, and nothing is sent anywhere, until someone clicks
  * "Share live" or opens a link that contains #room=<id>. The Firebase scripts
  * are only loaded at that moment.
  *
- * Data lives in Firebase Realtime Database under rooms/<roomId>/rows/<rowId>,
- * one child per grid row: { o: <order>, <column>: <text>, ... }.
- * The database rules only allow access to rooms whose id is 20+ characters,
- * so the long random id in the link is the only key. Anyone with the link can
- * read and edit that room.
+ * Two kinds of people use a room:
+ *   - the OWNER: the person who clicked "Share live". They keep the whole
+ *     generator and see every change the others make.
+ *   - GUESTS: everyone who opens the link. They get a small page with only the
+ *     ticket grid, the release version/date and their name.
+ *
+ * Data lives in Firebase Realtime Database under rooms/<roomId>:
+ *   rows/<rowId>      one child per grid row: { o: <order>, <column>: <text>, ... }
+ *   meta              release version/date shown to guests
+ *   presence/<id>     who is here: { k: colour, n: name, o: 1 if owner, r, c, t }
+ *   created, closed   timestamps (closed is set just before the owner removes the room)
+ * The database rules only allow access to rooms whose id is 20+ characters, so
+ * the long random id in the link is the only key. Anyone with the link can read
+ * and edit that room. Hiding buttons for guests is a convenience, not security.
  *
  * Local edits are found by comparing the grid with the last synced copy every
- * half second, so every editing path (typing, paste, fill, Jira import)
- * is picked up without touching the other code.
+ * half second, so every editing path (typing, paste, fill, Jira import) is
+ * picked up without touching the other code.
  */
 (function () {
   "use strict";
@@ -26,14 +35,20 @@
   };
   var SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
   var ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-
   var MAX_AGE = 30 * 24 * 3600 * 1000; // rooms older than this are deleted when someone opens them
-var body, roomId = null, rowsRef = null, roomRef = null, db = null, timer = null;
-var metaRef = null, metaTimer = null, metaHandler = null;
-var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
-  var last = {};        // rowId -> { o, v: [..values] } as last synced
+  var LS_NAME = "frng_name";           // the guest's name
+  var LS_MY = "frng_my_room";          // the owner's last room, so it can be reconnected
+  var LS_OWN = "frng_owner_";          // + room id: this browser created that room
+
+  var body, roomId = null, rowsRef = null, roomRef = null, db = null, timer = null;
+  var metaRef = null, metaTimer = null, metaHandler = null, closedRef = null, createdRef = null, connRef = null;
+  var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
+  var last = {};            // rowId -> { o, v: [..values] } as last synced
   var listeners = [];
-  var firstLoadDone = false;
+  var firstLoadDone = false, initialDone = false, sawCreated = false;
+  var isOwner = false, isGuest = false, myName = "", offline = false, active = false;
+  var mine = {};            // rowIds created in this tab (used to put the guest's name in BA SPOC)
+  var changedIds = {};      // rowIds other people changed since the owner last clicked Parse
   var bar, linkBox, statusEl, shareBtn;
 
   function $(id) { return document.getElementById(id); }
@@ -47,21 +62,69 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
   function valuesOf(tr) {
     return GRID_COLUMNS.map(function (c, i) { return (tr.children[i].textContent || "").trim(); });
   }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function shareUrl() { return location.origin + location.pathname + "#room=" + roomId; }
+
+  // ---- status line (owner card + guest card) ----
   var copiedNote = false;
   function status(msg, bad) {
-    if (!statusEl) return;
-    statusEl.textContent = msg + (copiedNote && !bad && msg ? " · link copied, send it to your team" : "");
-    statusEl.classList.toggle("is-bad", !!bad);
+    var plain = msg;
+    if (statusEl) {
+      statusEl.textContent = msg + (copiedNote && !bad && msg && !isGuest ? " · link copied, send it to your team" : "");
+      statusEl.classList.toggle("is-bad", !!bad);
+    }
+    var g = $("guestStatus");
+    if (g) { g.textContent = plain; g.classList.toggle("is-bad", !!bad); }
+    Array.prototype.forEach.call(document.querySelectorAll(".room-dot"), function (d) { d.classList.toggle("is-off", !!bad); });
   }
-  function shareUrl() {
-    return location.origin + location.pathname + "#room=" + roomId;
+  function notice(msg, info) {
+    var n = $("roomNotice");
+    if (!n) return;
+    n.textContent = msg || "";
+    n.classList.toggle("is-info", !!info);
+    n.hidden = !msg;
+    if (msg) { try { n.scrollIntoView({ block: "nearest" }); } catch (e) {} }
+  }
+
+  // ---- a simple confirm dialog (a real page dialog, so the wording can be clear) ----
+  function ask(title, lines, okText, cancelText, danger) {
+    return new Promise(function (resolve) {
+      var old = $("frngAsk");
+      if (old) old.remove();
+      var wrap = document.createElement("div");
+      wrap.id = "frngAsk";
+      wrap.className = "frng-modal";
+      var box = document.createElement("div");
+      box.className = "frng-modal-box";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      var h = document.createElement("b"); h.textContent = title; h.className = "ask-title";
+      var ul = document.createElement("ul"); ul.className = "ask-list";
+      lines.forEach(function (t) { var li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+      var act = document.createElement("div"); act.className = "frng-modal-actions";
+      var ok = document.createElement("button"); ok.type = "button"; ok.textContent = okText;
+      ok.className = "btn btn-sm " + (danger ? "btn-danger" : "btn-primary");
+      var no = document.createElement("button"); no.type = "button"; no.textContent = cancelText || "Cancel"; no.className = "btn btn-secondary btn-sm";
+      act.appendChild(ok); act.appendChild(no);
+      box.appendChild(h); box.appendChild(ul); box.appendChild(act); wrap.appendChild(box);
+      function done(v) { document.removeEventListener("keydown", onKey, true); wrap.remove(); resolve(v); }
+      function onKey(e) { if (e.key === "Escape") { e.preventDefault(); done(false); } }
+      ok.addEventListener("click", function () { done(true); });
+      no.addEventListener("click", function () { done(false); });
+      wrap.addEventListener("mousedown", function (e) { if (e.target === wrap) done(false); });
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(wrap);
+      ok.focus();
+    });
   }
 
   function loadScript(src) {
     return new Promise(function (res, rej) {
       var s = document.createElement("script");
       s.src = src; s.onload = res;
-      s.onerror = function () { rej(new Error("Could not load " + src)); };
+      s.onerror = function () { rej(new Error("Could not load the sharing service. Check your internet connection.")); };
       document.head.appendChild(s);
     });
   }
@@ -79,63 +142,106 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     for (var i = 0; i < body.children.length; i++) if (body.children[i].dataset.rid === id) return body.children[i];
     return null;
   }
+  function placeBefore(tr, id, o) {
+    var before = null;
+    rows().some(function (r) {
+      if (r === tr) return false;
+      var ro = last[r.dataset.rid] ? last[r.dataset.rid].o : Infinity;
+      if (ro > o || (ro === o && r.dataset.rid > id)) { before = r; return true; }
+      return false;
+    });
+    return before;
+  }
+  function isBlank(vals) { return !vals.some(function (v) { return v !== ""; }); }
+  function noteRemote(id, vals) {
+    // only tickets that really have content count as "the team changed something"
+    if (!isOwner || !initialDone || (vals && isBlank(vals))) return;
+    changedIds[id] = 1;
+    renderChangeNote();
+  }
   function onAdded(snap) {
     var id = snap.key, v = snap.val() || {};
     if (trById(id)) return;
     var vals = valsFromSnap(v), o = orderOf(v);
     var tr = createGridRow(vals);
     tr.dataset.rid = id;
-    var before = null;
-    rows().some(function (r) {
-      var ro = last[r.dataset.rid] ? last[r.dataset.rid].o : Infinity;
-      if (ro > o || (ro === o && r.dataset.rid > id)) { before = r; return true; }
-      return false;
-    });
-    body.insertBefore(tr, before);
+    body.insertBefore(tr, placeBefore(tr, id, o));
     last[id] = { o: o, v: vals.slice() };
+    noteRemote(id, vals);
     afterRemote();
   }
   function onChanged(snap) {
     var id = snap.key, v = snap.val() || {}, tr = trById(id);
     if (!tr) return onAdded(snap);
-    var vals = valsFromSnap(v), o = orderOf(v);
+    var vals = valsFromSnap(v), o = orderOf(v), prev = last[id], differs = false;
     vals.forEach(function (val, i) {
       var td = tr.children[i];
+      if (prev && prev.v[i] !== val) differs = true;
       if (td === document.activeElement && td.classList.contains("xl-editing")) return; // never overwrite a cell being typed in
       if ((td.textContent || "").trim() !== val) td.textContent = val;
     });
-    var prev = last[id];
     last[id] = { o: o, v: vals.slice() };
     if (!prev || prev.o !== o) {
-      var before = null;
-      rows().some(function (r) {
-        if (r === tr) return false;
-        var ro = last[r.dataset.rid] ? last[r.dataset.rid].o : Infinity;
-        if (ro > o || (ro === o && r.dataset.rid > id)) { before = r; return true; }
-        return false;
-      });
+      var before = placeBefore(tr, id, o);
       if (tr.nextSibling !== before) body.insertBefore(tr, before);
     }
+    if (differs) noteRemote(id, vals);
     afterRemote();
   }
   function onRemoved(snap) {
     var tr = trById(snap.key);
     delete last[snap.key];
-    if (tr) tr.remove();
+    delete mine[snap.key];
+    if (tr) { tr.remove(); if (isOwner && initialDone) { changedIds[snap.key] = 1; renderChangeNote(); } }
+    if (initialDone && !body.children.length) addGridRow(false);
     afterRemote();
   }
   function afterRemote() {
-    if (presRef) renderPresence();
+    renderPresence();
     if (typeof refreshGridNeedsInput === "function") refreshGridNeedsInput();
     if (typeof scheduleFormChangeHandlers === "function") scheduleFormChangeHandlers();
+  }
+
+  // ---- notes for the owner: "the team changed N tickets since you parsed" ----
+  function renderChangeNote() {
+    var el = $("roomChangeNote");
+    if (!el) return;
+    var n = Object.keys(changedIds).length;
+    if (!active || !isOwner || !n) { el.hidden = true; el.textContent = ""; return; }
+    el.textContent = "👥 Your team changed " + n + " ticket" + (n === 1 ? "" : "s") + ". Click Parse to refresh the sections below.";
+    el.hidden = false;
+  }
+
+  // ---- the guest's name goes into BA SPOC on the tickets they add ----
+  function autoSpoc() {
+    if (!isGuest || !myName) return;
+    var si = GRID_COLUMNS.indexOf("baSpoc"), ki = GRID_COLUMNS.indexOf("key"), mi = GRID_COLUMNS.indexOf("summary");
+    rows().forEach(function (tr) {
+      var id = tr.dataset.rid;
+      if (!id || !mine[id] || tr.dataset.spoc) return;
+      var key = (tr.children[ki].textContent || "").trim(), sum = (tr.children[mi].textContent || "").trim();
+      if (!key && !sum) return;
+      var td = tr.children[si];
+      if (td === document.activeElement) return; // do not touch the cell being typed in
+      if (!(td.textContent || "").trim()) td.textContent = myName;
+      tr.dataset.spoc = "1";
+    });
+  }
+
+  // rows this person typed in count as theirs (their name goes into BA SPOC)
+  function markMine(e) {
+    var tr = e.target && e.target.closest ? e.target.closest("tr") : null;
+    if (tr && tr.dataset.rid) mine[tr.dataset.rid] = 1;
   }
 
   // ---- pushing local changes ----
   function pushChanges() {
     if (!rowsRef || !firstLoadDone) return;
-    var trs = rows(), updates = {}, n = 0, i;
+    var trs, updates = {}, n = 0;
 
-    trs.forEach(function (tr) { if (!tr.dataset.rid) tr.dataset.rid = "r" + rnd(9); });
+    rows().forEach(function (tr) { if (!tr.dataset.rid) { tr.dataset.rid = "r" + rnd(9); mine[tr.dataset.rid] = 1; } });
+    autoSpoc();
+    trs = rows();
 
     // keep the stored order in step with what is on screen (new rows, inserts, sorting)
     var needRenumber = false, prevO = -Infinity;
@@ -150,9 +256,9 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
       trs.forEach(function (tr, k) { orders[tr.dataset.rid] = (k + 1) * 1000; });
     } else {
       trs.forEach(function (tr, k) {
-        var id = tr.dataset.rid;
+        var id = tr.dataset.rid, a;
         if (last[id]) { orders[id] = last[id].o; return; }
-        var lo = 0, hi = null, a;
+        var lo = 0, hi = null;
         for (a = k - 1; a >= 0; a--) { if (orders[trs[a].dataset.rid] != null) { lo = orders[trs[a].dataset.rid]; break; } }
         for (a = k + 1; a < trs.length; a++) { var lx = last[trs[a].dataset.rid]; if (lx) { hi = lx.o; break; } }
         orders[id] = hi == null ? lo + 1000 : (lo + hi) / 2;
@@ -184,72 +290,79 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     });
     if (!n) return;
     rowsRef.parent.update(updates).then(function () {
-      status("Live · saved " + new Date().toLocaleTimeString());
+      if (!offline) status("Live · saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
     }, function (e) {
       status("Could not save: " + (e && e.message ? e.message : e), true);
     });
   }
-
-  // ---- join / leave ----
-  function attach(id, isCreator) {
-    roomId = id;
-    window.frngRoomActive = true;
-    return loadFirebase().then(function () {
-      var app = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(FIREBASE_CONFIG);
-      db = app.database();
-      roomRef = db.ref("rooms/" + roomId);
-      rowsRef = roomRef.child("rows");
-      return Promise.all([rowsRef.once("value"), roomRef.child("created").once("value")]);
-    }).then(function (res) {
-      var snap = res[0], created = res[1].val(), existing = snap.val();
-      if (!isCreator && !existing && created == null) { return fail("This shared room does not exist. It was deleted or has expired."); }
-      if (created != null && Date.now() - created > MAX_AGE) {
-        var gone = roomRef;
-        return gone.remove().then(function () { fail("This shared room is older than 30 days, so it was deleted."); }, function () { fail("This shared room is older than 30 days."); });
-      }
-      if (created == null) roomRef.child("created").set(Date.now());
-      last = {};
-      if (existing) {
-        // joining a room that already has data: show the room's data
-        body.innerHTML = "";
-      } else if (!isCreator) {
-        body.innerHTML = "";
-      }
-      var ev = [
-        ["child_added", onAdded], ["child_changed", onChanged], ["child_removed", onRemoved]
-      ];
-      ev.forEach(function (p) { rowsRef.on(p[0], p[1]); listeners.push(p); });
-      firstLoadDone = true;
-      if (!body.children.length && !existing) addGridRow(false);
-      timer = setInterval(pushChanges, 500);
-      startPresence();
-      startMeta(isCreator);
-      body.addEventListener("input", pushSoon);
-      showBar(true);
-      status("Live · connected");
-      pushChanges();
-    }).catch(function (e) {
-      status("Could not connect: " + (e && e.message ? e.message : e), true);
-      detach(true);
-    });
-  }
   var soonT = null;
   function pushSoon() { clearTimeout(soonT); soonT = setTimeout(pushChanges, 250); }
+  function tick() { pushChanges(); renderCount(); }
 
-  function fail(msg) {
-    detach(false);
-    var st = $("pasteStatus");
-    if (st) st.textContent = msg;
+  // ---- counts and who is here ----
+  function ticketCount() {
+    var ki = GRID_COLUMNS.indexOf("key"), mi = GRID_COLUMNS.indexOf("summary"), n = 0;
+    rows().forEach(function (tr) { if ((tr.children[ki].textContent || "").trim() || (tr.children[mi].textContent || "").trim()) n++; });
+    return n;
   }
-
-  // ---- who is here ----
+  function renderCount() {
+    var n = ticketCount(), t = n ? n + " ticket" + (n === 1 ? "" : "s") + " in this sheet" : "No tickets yet";
+    ["roomCount", "guestCount"].forEach(function (id) { var e = $(id); if (e && e.textContent !== t) e.textContent = t; });
+  }
+  function displayName(p, isMe) {
+    var nm = (p && p.n) || (p && p.o ? "Owner" : "Guest");
+    return isMe ? nm + " (you)" : nm;
+  }
+  function colorOf(p) { return /^hsl\(/.test((p && p.k) || "") ? p.k : "#d9822b"; }
+  function renderPeople() {
+    var ids = Object.keys(lastPres);
+    ids.sort(function (a, b) {
+      var pa = lastPres[a] || {}, pb = lastPres[b] || {};
+      if ((pa.o ? 1 : 0) !== (pb.o ? 1 : 0)) return pa.o ? -1 : 1;
+      if ((a === clientId) !== (b === clientId)) return a === clientId ? -1 : 1;
+      return (pa.t || 0) - (pb.t || 0);
+    });
+    ["roomPeople", "guestPeople"].forEach(function (cid) {
+      var box = $(cid);
+      if (!box) return;
+      box.textContent = "";
+      ids.slice(0, 12).forEach(function (id) {
+        var p = lastPres[id] || {}, chip = document.createElement("span");
+        chip.className = "who";
+        var dot = document.createElement("i"); dot.style.setProperty("--c", colorOf(p));
+        chip.appendChild(dot);
+        chip.appendChild(document.createTextNode(displayName(p, id === clientId)));
+        if (p.o && id !== clientId) { var em = document.createElement("em"); em.textContent = "owner"; chip.appendChild(em); }
+        box.appendChild(chip);
+      });
+      if (ids.length > 12) { var more = document.createElement("span"); more.className = "who"; more.textContent = "+" + (ids.length - 12) + " more"; box.appendChild(more); }
+    });
+  }
+  function renderPresence() {
+    if (!body) return;
+    Array.prototype.forEach.call(body.querySelectorAll("td.pres-other"), function (td) { td.classList.remove("pres-other"); td.style.removeProperty("--pres"); td.removeAttribute("title"); });
+    Object.keys(lastPres).forEach(function (id) {
+      if (id === clientId) return;
+      var p = lastPres[id] || {};
+      var tr = p.r ? trById(p.r) : null, i = GRID_COLUMNS.indexOf(p.c);
+      if (!tr || i < 0) return;
+      tr.children[i].classList.add("pres-other");
+      tr.children[i].style.setProperty("--pres", colorOf(p));
+      tr.children[i].title = displayName(p, false) + " is editing here";
+    });
+    renderPeople();
+  }
+  function markPresence() {
+    if (!meRef) return;
+    meRef.onDisconnect().remove();
+    meRef.update({ k: pcolor, n: myName || null, o: isOwner ? 1 : 0, t: Date.now() });
+  }
   function startPresence() {
     clientId = rnd(10);
     pcolor = "hsl(" + Math.floor(Math.random() * 360) + ",70%,45%)";
     presRef = roomRef.child("presence");
     meRef = presRef.child(clientId);
-    meRef.onDisconnect().remove();
-    meRef.set({ k: pcolor, t: Date.now() });
+    markPresence();
     presRef.on("value", function (s) { lastPres = s.val() || {}; renderPresence(); });
     body.addEventListener("focusin", onFocusPres);
   }
@@ -258,21 +371,22 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     if (!td || !meRef || !td.parentNode.dataset.rid) return;
     meRef.update({ r: td.parentNode.dataset.rid, c: td.dataset.col, t: Date.now() });
   }
-  function renderPresence() {
-    Array.prototype.forEach.call(body.querySelectorAll("td.pres-other"), function (td) { td.classList.remove("pres-other"); td.style.removeProperty("--pres"); });
-    var ids = Object.keys(lastPres), el = $("roomOnline");
-    if (el) el.textContent = ids.length > 1 ? ids.length + " people here" : "";
-    ids.forEach(function (id) {
-      if (id === clientId) return;
-      var p = lastPres[id] || {};
-      var tr = p.r ? trById(p.r) : null, i = GRID_COLUMNS.indexOf(p.c);
-      if (!tr || i < 0) return;
-      tr.children[i].classList.add("pres-other");
-      tr.children[i].style.setProperty("--pres", /^hsl\(/.test(p.k || "") ? p.k : "#d9822b");
+
+  // ---- connection state ----
+  function watchConnection() {
+    connRef = db.ref(".info/connected");
+    connRef.on("value", function (s) {
+      if (s.val() === true) {
+        if (offline) { offline = false; status("Back online · syncing…"); }
+        markPresence();
+      } else if (firstLoadDone) {
+        offline = true;
+        status("Offline · your changes are kept and will sync when you are back online", true);
+      }
     });
   }
 
-  // ---- release info shown to people who join ----
+  // ---- release info shown to guests ----
   function collectMeta() {
     var out = [];
     Array.prototype.forEach.call(document.querySelectorAll("input[name=site]:checked"), function (cb) {
@@ -289,119 +403,320 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     var el = $("guestRelease");
     if (!el) return;
     el.textContent = "";
-    var sites = (val && val.sites) || [];
+    var sites = (val && val.sites) || [], title = [];
     sites.forEach(function (s) {
       if (!s || typeof s.n !== "string") return;
-      var line = document.createElement("div");
-      var parts = [String(s.n)];
+      var chip = document.createElement("span");
+      chip.className = "guest-chip";
+      var b = document.createElement("b"); b.textContent = s.n; chip.appendChild(b);
+      var parts = [];
       if (s.v) parts.push("version " + s.v);
       if (s.d) parts.push("release date " + s.d);
-      line.textContent = parts.join(" · ");
-      el.appendChild(line);
+      if (parts.length) chip.appendChild(document.createTextNode(parts.join(" · ")));
+      el.appendChild(chip);
+      if (s.v) title.push(s.n + " " + s.v);
     });
+    if (isGuest) document.title = "Release notes sheet" + (title.length ? " · " + title.join(", ") : "");
   }
-  function startMeta(isCreator) {
+  function startMeta() {
     metaRef = roomRef.child("meta");
-    if (isCreator) {
+    if (isOwner) {
       pushMeta();
       metaHandler = metaSoon;
-      ["siteDetailCards"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("input", metaHandler); e.addEventListener("change", metaHandler); } });
+      var sc = $("siteDetailCards");
+      if (sc) { sc.addEventListener("input", metaHandler); sc.addEventListener("change", metaHandler); }
       Array.prototype.forEach.call(document.querySelectorAll("input[name=site]"), function (cb) { cb.addEventListener("change", metaHandler); });
     } else {
       metaRef.on("value", function (s) { renderMeta(s.val()); });
     }
   }
 
-  function detach(keepUi) {
-    clearTimeout(metaTimer);
+  // ---- page layout for owner / guest ----
+  function setZone(on) {
+    var pin = $("zonePin"), lab = $("zoneLabel");
+    document.body.classList.toggle("room-live", !!on);
+    if (pin) pin.textContent = on ? "LIVE" : "PASTE HERE";
+    if (lab) lab.textContent = on ? (isGuest ? "Tickets" : "Shared ticket grid · you can still paste rows from Excel") : "Excel rows";
+  }
+  function setGuest(on) {
+    isGuest = !!on;
+    window.frngRoomGuest = isGuest;
+    document.body.classList.toggle("room-guest", isGuest);
+    var sub = document.querySelector(".app-header .subtitle");
+    if (sub) {
+      if (!sub.dataset.orig) sub.dataset.orig = sub.textContent;
+      sub.textContent = isGuest ? "Shared sheet: add your tickets" : sub.dataset.orig;
+    }
+    if (!isGuest) document.title = "FOCUS Release Notes Generator";
+  }
+  function showBar(on) {
+    bar.hidden = !on || isGuest;
+    var gb = $("guestBar"); if (gb) gb.hidden = !on || !isGuest;
+    shareBtn.hidden = !!on;
+    if (on && roomId) linkBox.value = shareUrl();
+  }
+  function guestState(kind, title, text, actions) {
+    var st = $("guestState"), t = $("guestStateTitle"), p = $("guestStateText"), a = $("guestStateActions");
+    if (!st) return;
+    st.dataset.kind = kind;
+    t.textContent = title; p.textContent = text; a.textContent = "";
+    (actions || []).forEach(function (x) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-sm " + (x.primary ? "btn-primary" : "btn-secondary"); b.textContent = x.label;
+      b.addEventListener("click", x.fn);
+      a.appendChild(b);
+    });
+    st.hidden = false;
+    document.body.classList.toggle("guest-blocked", kind !== "closed");
+    try { st.scrollIntoView({ block: "nearest" }); } catch (e) {}
+  }
+  function openGenerator() { location.href = location.pathname + location.search; }
+
+  // ---- join / leave ----
+  // opts: { owner: this browser created the room, fresh: the room is being created now }
+  function attach(id, opts) {
+    opts = opts || {};
+    roomId = id; isOwner = !!opts.owner; active = true;
+    window.frngRoomActive = true;
+    setZone(true);
+    return loadFirebase().then(function () {
+      var app = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(FIREBASE_CONFIG);
+      db = app.database();
+      roomRef = db.ref("rooms/" + roomId);
+      rowsRef = roomRef.child("rows");
+      return Promise.all([rowsRef.once("value"), roomRef.child("created").once("value"), roomRef.child("closed").once("value")]);
+    }).then(function (res) {
+      var existing = res[0].val(), created = res[1].val(), closed = res[2].val();
+      if (closed != null) { return fail("The owner has stopped sharing this sheet."); }
+      if (!opts.fresh && !existing && created == null) { return fail("This shared sheet does not exist. It was stopped by its owner or it expired."); }
+      if (created != null && Date.now() - created > MAX_AGE) {
+        var gone = roomRef;
+        return gone.remove().then(function () { fail("This shared sheet is older than 30 days, so it was deleted."); }, function () { fail("This shared sheet is older than 30 days."); });
+      }
+      if (created == null && opts.fresh) roomRef.child("created").set(Date.now());
+      last = {}; mine = {}; changedIds = {}; sawCreated = created != null;
+      if (existing || !opts.owner) body.innerHTML = ""; // joining or reconnecting: show the room's data
+      [["child_added", onAdded], ["child_changed", onChanged], ["child_removed", onRemoved]].forEach(function (p) {
+        rowsRef.on(p[0], p[1]); listeners.push(p);
+      });
+      firstLoadDone = true; initialDone = false;
+      rowsRef.once("value").then(function () {
+        initialDone = true;
+        if (!body.children.length) addGridRow(false);
+        renderCount();
+      });
+      if (!body.children.length && !existing && opts.owner) addGridRow(false);
+      timer = setInterval(tick, 500);
+      startPresence();
+      startMeta();
+      watchConnection();
+      if (!isOwner) watchClosed();
+      body.addEventListener("input", pushSoon);
+      body.addEventListener("input", markMine);
+      window.addEventListener("pagehide", pushChanges);
+      showBar(true);
+      status("Live · connected");
+      pushChanges();
+      if (isGuest) {
+        var nm = $("guestName");
+        if (nm && !nm.value) { try { nm.focus(); } catch (e) {} }
+      }
+    }).catch(function (e) {
+      status("Could not connect: " + (e && e.message ? e.message : e), true);
+      fail("Could not connect to the shared sheet. " + (e && e.message ? e.message : "") + " Check your internet connection and try again.");
+    });
+  }
+
+  // A guest is told when the owner stops sharing, and keeps a copy of the tickets.
+  function watchClosed() {
+    closedRef = roomRef.child("closed");
+    createdRef = roomRef.child("created");
+    closedRef.on("value", function (s) { if (s.val() != null) ownerClosed(); });
+    createdRef.on("value", function (s) {
+      if (s.val() != null) sawCreated = true;
+      else if (sawCreated) ownerClosed();
+    });
+  }
+  function ownerClosed() {
+    if (!active) return;
+    stopSync(true);
+    showBar(true);
+    status("Closed by the owner", true);
+    guestState("closed", "The owner stopped sharing this sheet",
+      "Nothing you typed is lost: the tickets stay on this page. Download them before you close it. The link no longer works.",
+      [{ label: "⬇ Download Excel", primary: true, fn: function () { var b = $("downloadGridBtn"); if (b) b.click(); } },
+       { label: "Open the generator", fn: openGenerator }]);
+  }
+
+  function fail(msg) {
+    var wasGuest = isGuest;
+    stopSync(false);
+    showBar(false);
+    if (wasGuest) {
+      guestState("error", "This shared sheet is not available", msg + " Ask the person who shared it for a new link.",
+        [{ label: "Open the generator", primary: true, fn: openGenerator }]);
+    } else {
+      setGuest(false);
+      history.replaceState(null, "", location.pathname + location.search);
+      notice(msg);
+    }
+  }
+
+  // Stops all syncing. keepLocal=true keeps this tab on the room page (for "closed" and "left").
+  function stopSync(keepLocal) {
+    clearTimeout(metaTimer); clearTimeout(soonT);
     if (metaHandler) {
       var sc = $("siteDetailCards"); if (sc) { sc.removeEventListener("input", metaHandler); sc.removeEventListener("change", metaHandler); }
       Array.prototype.forEach.call(document.querySelectorAll("input[name=site]"), function (cb) { cb.removeEventListener("change", metaHandler); });
       metaHandler = null;
     }
-    if (metaRef) { try { metaRef.off(); } catch (e) {} metaRef = null; }
-    if (presRef) { try { presRef.off(); } catch (e) {} }
+    [metaRef, presRef, closedRef, createdRef, connRef].forEach(function (r) { if (r) { try { r.off(); } catch (e) {} } });
+    metaRef = presRef = closedRef = createdRef = connRef = null;
     if (meRef) { try { meRef.remove(); } catch (e) {} }
     body.removeEventListener("focusin", onFocusPres);
-    meRef = null; presRef = null; lastPres = {};
-    var oe = $("roomOnline"); if (oe) oe.textContent = "";
+    meRef = null; lastPres = {};
     if (rowsRef) listeners.forEach(function (p) { rowsRef.off(p[0], p[1]); });
     listeners = [];
     clearInterval(timer); timer = null;
     body.removeEventListener("input", pushSoon);
-    rowsRef = null; roomId = null; firstLoadDone = false; last = {};
+    body.removeEventListener("input", markMine);
+    window.removeEventListener("pagehide", pushChanges);
+    rowsRef = null; roomRef = null; firstLoadDone = false; initialDone = false; last = {}; changedIds = {}; offline = false; active = false;
     window.frngRoomActive = false;
-    if (!keepUi) showBar(false);
-    if (location.hash.indexOf("room=") >= 0) history.replaceState(null, "", location.pathname + location.search);
+    renderPresence();
+    renderChangeNote();
+    if (!keepLocal) { setZone(false); }
+  }
+
+  // Back to the normal generator after the owner stops sharing.
+  function backToNormal() {
+    var id = roomId;
+    stopSync(false);
+    roomId = null;
+    showBar(false);
     setGuest(false);
-  }
-  // A person who opens someone else's link only gets the shared grid, not the rest of the app.
-  function setGuest(on) {
-    document.body.classList.toggle("room-guest", !!on);
-    var n = $("guestNote"); if (n) n.hidden = !on;
-  }
-
-  function showBar(on) {
-    bar.hidden = !on;
-    shareBtn.hidden = on;
-    if (on) linkBox.value = shareUrl();
+    $("guestState").hidden = true;
+    document.body.classList.remove("guest-blocked");
+    if (id) { lsDel(LS_OWN + id); }
+    history.replaceState(null, "", location.pathname + location.search);
   }
 
-  function startShare() {
-    var ok = window.confirm(
-      "Share this grid live?\n\n" +
-      "• The ticket keys, summaries and details in the grid are stored on Google Firebase (not on this website).\n" +
-      "• Anyone who has the link can see and edit every ticket in it.\n" +
-      "• Use Delete room when the release notes are done.\n\nContinue?");
-    if (!ok) return;
-    var id = rnd(24);
-    try { localStorage.setItem("frng_owner_" + id, "1"); } catch (e) {}
-    history.replaceState(null, "", location.pathname + location.search + "#room=" + id);
-    status("Connecting…");
-    roomId = id;
-    showBar(true);
-    linkBox.value = location.href;
-    copyLink();
-    attach(id, true);
-  }
-  // Copies the room link; says so in the room bar (or asks to use Copy link if the browser refuses).
+  // ---- owner actions ----
   function copyLink() {
-    var txt = linkBox.value, done = function () { copiedNote = true; status("Connecting…"); setTimeout(function () { copiedNote = false; }, 8000); };
-    var old = function () { try { linkBox.select(); if (document.execCommand("copy")) done(); else status("Press Copy link to copy it."); } catch (e) { status("Press Copy link to copy it."); } };
+    var txt = linkBox.value, done = function () { copiedNote = true; status(statusEl ? statusEl.textContent.replace(/ · link copied.*/, "") || "Live · connected" : "Live · connected"); setTimeout(function () { copiedNote = false; status(statusEl ? statusEl.textContent.replace(/ · link copied.*/, "") : ""); }, 8000); };
+    var old = function () { try { linkBox.select(); if (document.execCommand("copy")) done(); else notice("Press Ctrl+C to copy the link.", true); } catch (e) { notice("Press Ctrl+C to copy the link.", true); } };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, old); else old();
   }
-  function leave() {
-    detach(false);
-    status("");
+  function startShare() {
+    ask("Share this grid with other BAs?", [
+      "They open your link and fill in their own tickets. You see every change here, instantly.",
+      "Only the ticket grid and the release version and date are shared, not the rest of your release notes.",
+      "The tickets are stored on Google Firebase until you click Stop sharing, or for 30 days at most.",
+      "Anyone who has the link can see and edit the tickets, so send it only to your team."
+    ], "Start sharing and copy link", "Cancel").then(function (ok) {
+      if (!ok) return;
+      notice("");
+      var id = rnd(24);
+      lsSet(LS_OWN + id, "1");
+      lsSet(LS_MY, JSON.stringify({ id: id, t: Date.now() }));
+      history.replaceState(null, "", location.pathname + location.search + "#room=" + id);
+      roomId = id;
+      setGuest(false);
+      $("roomResume").hidden = true;
+      status("Connecting…");
+      showBar(true);
+      copyLink();
+      attach(id, { owner: true, fresh: true });
+    });
   }
-  function deleteRoom() {
-    if (!rowsRef) return;
-    if (!window.confirm("Delete this room for everyone? The shared copy is removed from Firebase. Your grid here stays as it is.")) return;
-    var ref = rowsRef.parent;
-    ref.remove().then(function () { try { localStorage.removeItem("frng_owner_" + roomId); } catch (e) {} leave(); }, function (e) { status("Could not delete: " + (e && e.message ? e.message : e), true); });
+  function stopSharing() {
+    if (!rowsRef || !isOwner) return;
+    ask("Stop sharing this grid?", [
+      "The link stops working for everyone. People who are on the page keep their own copy.",
+      "Your grid here stays exactly as it is."
+    ], "Stop sharing", "Keep sharing", true).then(function (ok) {
+      if (!ok || !roomRef) return;
+      var ref = roomRef, id = roomId;
+      status("Stopping…");
+      // tell the guests first, so they keep their copy, then remove the data
+      ref.child("closed").set(Date.now()).then(function () {
+        return new Promise(function (r) { setTimeout(r, 1500); });
+      }).then(function () { stopSync(true); /* detach first, so removing the room does not empty this grid */ return ref.remove(); }).then(function () {
+        lsDel(LS_MY);
+        backToNormal();
+        notice("Sharing stopped. Your grid is still here; the link no longer works.", true);
+      }, function (e) { status("Could not stop sharing: " + (e && e.message ? e.message : e), true); });
+    });
+  }
+  function leave() {
+    if (isOwner) return;
+    var url = shareUrl();
+    stopSync(true);
+    showBar(false);
+    guestState("left", "You left the shared sheet",
+      "Your changes were saved for everyone. The tickets stay on this page, but they no longer update.",
+      [{ label: "Rejoin", primary: true, fn: function () { location.href = url; location.reload(); } },
+       { label: "Open the generator", fn: openGenerator }]);
+  }
+  function guestPreview() {
+    if (roomId) window.open(shareUrl() + "&as=guest", "_blank");
+  }
+
+  // ---- reconnecting to your own room after closing the page ----
+  function checkResume() {
+    var raw = lsGet(LS_MY), my = null;
+    try { my = raw ? JSON.parse(raw) : null; } catch (e) { my = null; }
+    if (!my || !/^[A-Za-z0-9]{20,64}$/.test(my.id || "") || Date.now() - (my.t || 0) > MAX_AGE) { if (raw) lsDel(LS_MY); return; }
+    var box = $("roomResume");
+    if (!box) return;
+    $("roomResumeInfo").textContent = "Started " + new Date(my.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + ". Reconnecting loads the tickets your team added.";
+    box.hidden = false;
+    $("roomResumeBtn").onclick = function () {
+      box.hidden = true;
+      history.replaceState(null, "", location.pathname + location.search + "#room=" + my.id);
+      roomId = my.id; setGuest(false); status("Connecting…"); showBar(true);
+      attach(my.id, { owner: true, fresh: false });
+    };
+    $("roomResumeForget").onclick = function () { lsDel(LS_MY); box.hidden = true; };
+  }
+
+  // ---- the guest's name ----
+  function bindName() {
+    var inp = $("guestName");
+    if (!inp) return;
+    myName = (lsGet(LS_NAME) || "").trim().slice(0, 40);
+    inp.value = myName;
+    inp.addEventListener("input", function () {
+      myName = inp.value.trim().slice(0, 40);
+      lsSet(LS_NAME, myName);
+      if (meRef) meRef.update({ n: myName || null });
+    });
   }
 
   function init() {
     body = $("pasteGridBody");
     bar = $("roomBar"); linkBox = $("roomLink"); statusEl = $("roomStatus"); shareBtn = $("shareLiveBtn");
     if (!body || !bar || !shareBtn) return;
+    bindName();
     shareBtn.addEventListener("click", startShare);
-    $("roomCopyBtn").addEventListener("click", function () {
-      copyLink();
-    });
+    $("roomCopyBtn").addEventListener("click", copyLink);
     $("roomLeaveBtn").addEventListener("click", leave);
-    $("roomDeleteBtn").addEventListener("click", deleteRoom);
+    $("roomDeleteBtn").addEventListener("click", stopSharing);
+    $("roomGuestBtn").addEventListener("click", guestPreview);
+    var pb = $("parseBtn");
+    if (pb) pb.addEventListener("click", function () { changedIds = {}; renderChangeNote(); });
 
     var m = location.hash.match(/room=([A-Za-z0-9]{20,64})/);
     if (m) {
-      var owner = false;
-      try { owner = localStorage.getItem("frng_owner_" + m[1]) === "1"; } catch (e) {}
-      setGuest(!owner);
-      showBar(true);
-      linkBox.value = location.href;
-      status("Connecting…");
+      var forceGuest = /[#&]as=guest\b/.test(location.hash);
+      var owner = lsGet(LS_OWN + m[1]) === "1" && !forceGuest;
       roomId = m[1];
-      attach(m[1], false);
+      setGuest(!owner);
+      status("Connecting…");
+      showBar(true);
+      attach(m[1], { owner: owner, fresh: false });
+    } else {
+      checkResume();
     }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

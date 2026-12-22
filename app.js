@@ -133,6 +133,8 @@ function createGridRow(values) {
   removeBtn.title = "Remove row";
   removeBtn.textContent = "×";
   removeBtn.addEventListener("click", () => {
+    if (window.frngRoomActive && Array.from(tr.children).some(td => td.isContentEditable && td.textContent.trim()) &&
+        !window.confirm("Delete this row? It is also removed for everyone in the shared sheet.")) return;
     tr.remove();
     scheduleFormChangeHandlers();
   });
@@ -238,12 +240,19 @@ function jiraFetchBookmarklet(appUrl) {
   }
   var lastJql = "";
   try { lastJql = localStorage.getItem("frng_last_jql") || ""; } catch (e) {}
-  var jql = new URLSearchParams(location.search).get("jql") || lastJql;
-  jql = prompt("JQL query to import into Release Notes Generator:", jql);
+  var urlJql = new URLSearchParams(location.search).get("jql");
+  // Opened from the app's "Open in Jira" button: the search is already in the
+  // address, so import straight away without asking again.
+  var fromApp = window.name === "frng_jira" && !!urlJql;
+  var jql = urlJql || lastJql;
+  if (!fromApp) jql = prompt("JQL query to import into Release Notes Generator:", jql);
   if (!jql || !jql.trim()) return;
   try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
-  var appWin = null;
-  try { appWin = window.open(appUrl, "_blank"); } catch (e) { appWin = null; }
+  var appWin = null, viaOpener = false;
+  if (fromApp) {
+    try { if (window.opener && !window.opener.closed) { appWin = window.opener; viaOpener = true; } } catch (e) { appWin = null; }
+  }
+  if (!appWin) { try { appWin = window.open(appUrl, "_blank"); } catch (e) { appWin = null; } }
   var rows = [], items = [], versions = {};
   // Extra Jira fields looked up BY NAME (field ids differ per Jira site). Each
   // group becomes one column, headed with a label the grid already understands.
@@ -522,11 +531,18 @@ function jiraFetchBookmarklet(appUrl) {
     try { origin = new URL(appUrl).origin; if (origin === "null") origin = "*"; } catch (e) { origin = "*"; }
     var acked = false, tries = 0;
     window.addEventListener("message", function (ev) {
-      if (ev.data && ev.data.type === "frng-jira-ack") acked = true;
+      if (!ev.data || ev.data.type !== "frng-jira-ack" || acked) return;
+      acked = true;
+      prog = null;
+      progress("✔ " + rows.length + " ticket" + (rows.length === 1 ? "" : "s") + " sent to Release Notes Generator. Switch back to that tab.");
+      if (prog) { prog.style.background = "#1d6f42"; var p2 = prog; setTimeout(function () { p2.remove(); }, 12000); }
+      try { appWin.focus(); } catch (e) {}
     });
     var timer = setInterval(function () {
       tries++;
       if (acked) { clearInterval(timer); return; }
+      // the app tab that opened this one did not answer: open a fresh app tab instead
+      if (viaOpener && tries === 8) { viaOpener = false; try { var w2 = window.open(appUrl, "_blank"); if (w2) appWin = w2; } catch (e) {} }
       if (tries > 40) { clearInterval(timer); showBox(text, fallback); return; }
       try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length, note: note, release: release }, origin); } catch (e) {}
     }, 500);
@@ -561,6 +577,81 @@ function onJiraMessage(ev) {
     };
   }
   importTsvIntoGrid(d.text, "Jira", typeof d.note === "string" ? d.note : "", { jira: true, release });
+  jiraImported(Number(d.count) || 0);
+}
+
+// ---- "Import tickets from Jira" panel ----
+const JIRA_BASE = "https://odessainc.atlassian.net";
+const JIRA_HIST_KEY = "frng_jira_hist";
+function jiraHistory() {
+  try { const a = JSON.parse(localStorage.getItem(JIRA_HIST_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string").slice(0, 8) : []; } catch (e) { return []; }
+}
+function jiraRememberQuery(q) {
+  try { const h = [q].concat(jiraHistory().filter(x => x !== q)).slice(0, 8); localStorage.setItem(JIRA_HIST_KEY, JSON.stringify(h)); } catch (e) {}
+  jiraFillHistory();
+}
+function jiraFillHistory() {
+  const dl = document.getElementById("jiraHistory");
+  if (!dl) return;
+  dl.textContent = "";
+  jiraHistory().forEach(h => { const o = document.createElement("option"); o.value = h; dl.appendChild(o); });
+}
+// Turns what the user typed into a JQL: a fix version (118.7.31.2), ticket keys
+// (TIC03-101, TIC03-102) or a full JQL, which is passed through as typed.
+function buildJql(input) {
+  const t = String(input || "").trim();
+  if (!t) return "";
+  if (/[=~<>!()]/.test(t) || /\b(and|or|order\s+by|in|not|is)\b/i.test(t)) return t;
+  if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) {
+    return "key in (" + t.split(/[\s,]+/).map(k => k.toUpperCase()).join(", ") + ") ORDER BY key ASC";
+  }
+  const vs = t.split(",").map(v => v.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  const quoted = vs.map(v => '"' + v.replace(/"/g, "") + '"');
+  return (quoted.length === 1 ? "fixVersion = " + quoted[0] : "fixVersion in (" + quoted.join(", ") + ")") + " ORDER BY key ASC";
+}
+function jiraSetupState(done) {
+  const setup = document.getElementById("jiraSetup"), ready = document.getElementById("jiraReady");
+  if (setup) setup.hidden = !!done;
+  if (ready) ready.hidden = !done;
+}
+function jiraImported(count) {
+  try { localStorage.setItem("frng_jira_ok", "1"); } catch (e) {}
+  jiraSetupState(true);
+  const st = document.getElementById("jiraStatus");
+  if (st) { st.className = "jira-status is-ok"; st.textContent = "✔ " + (count || "The") + " ticket" + (count === 1 ? "" : "s") + " came in from Jira. Check the grid below, then click Parse."; }
+  const zone = document.getElementById("ticketZone");
+  if (zone) { try { zone.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }
+  const old = document.title;
+  if (!/^✔/.test(old)) {
+    document.title = "✔ Jira tickets are in · " + old;
+    setTimeout(() => { if (document.title.indexOf("✔ Jira") === 0) document.title = old; }, 8000);
+  }
+}
+function initJiraPanel() {
+  const input = document.getElementById("jiraQuery"), btn = document.getElementById("jiraOpenBtn");
+  if (!input || !btn) return;
+  const prev = document.getElementById("jiraPreview"), st = document.getElementById("jiraStatus");
+  jiraFillHistory();
+  let ok = false;
+  try { ok = localStorage.getItem("frng_jira_ok") === "1"; } catch (e) {}
+  jiraSetupState(ok);
+  const show = () => { const j = buildJql(input.value); prev.textContent = j ? "Jira search: " + j : ""; return j; };
+  input.addEventListener("input", show);
+  const go = () => {
+    const j = show();
+    if (!j) { st.className = "jira-status is-bad"; st.textContent = "Type a fix version, ticket keys or a JQL first."; input.focus(); return; }
+    jiraRememberQuery(input.value.trim());
+    try { localStorage.setItem("frng_last_jql", j); } catch (e) {}
+    const w = window.open(JIRA_BASE + "/issues/?jql=" + encodeURIComponent(j), "frng_jira");
+    if (!w) { st.className = "jira-status is-bad"; st.textContent = "Your browser blocked the new tab. Allow pop-ups for this page and click again."; return; }
+    st.className = "jira-status";
+    st.textContent = "Jira is open in a new tab. Click your “Fetch Jira tickets” bookmark there. The tickets will appear here by themselves.";
+  };
+  btn.addEventListener("click", go);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  const done = document.getElementById("jiraSetupDone"), again = document.getElementById("jiraSetupShow");
+  if (done) done.addEventListener("click", () => { try { localStorage.setItem("frng_jira_ok", "1"); } catch (e) {} jiraSetupState(true); });
+  if (again) again.addEventListener("click", () => jiraSetupState(false));
 }
 
 // Puts the Jira fix version (most common one among the imported tickets) into
@@ -718,6 +809,7 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
 
 function initJiraImport() {
   window.addEventListener("message", onJiraMessage);
+  initJiraPanel();
   const link = document.getElementById("jiraBookmarklet");
   if (!link) return;
   link.setAttribute("href", getJiraBookmarkletCode());

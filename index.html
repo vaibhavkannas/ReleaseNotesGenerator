@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=67" />
+<link rel="stylesheet" href="style.css?v=68" />
 </head>
 <body>
 <div class="app">
@@ -77,20 +77,92 @@
         header row and all (we'll ignore it if you include one). The grid grows to fit what you paste, and
         we'll automatically sort tickets into the right section below, ordered by priority.
       </p>
-      <details class="jira-import" id="jiraImport">
-        <summary>Import from Jira with a JQL query</summary>
-        <ol class="hint">
-          <li>One-time: drag this button to your bookmarks bar (or right-click, copy link, add bookmark):
+      <details class="jira-import" id="jiraImport" open>
+        <summary>Import tickets from Jira</summary>
+        <div class="jira-body">
+          <label class="jira-label" for="jiraQuery">Fix version, ticket keys or a JQL query</label>
+          <div class="jira-query-row">
+            <input type="text" id="jiraQuery" list="jiraHistory" autocomplete="off" spellcheck="false"
+              placeholder='e.g.  118.7.31.2   or   TIC03-101, TIC03-102   or   project = TIC03 AND fixVersion = "118.7.31.2"'>
+            <datalist id="jiraHistory"></datalist>
+            <button type="button" id="jiraOpenBtn" class="btn btn-primary">Open in Jira ↗</button>
+          </div>
+          <div id="jiraPreview" class="jira-preview" aria-live="polite"></div>
+          <ol class="jira-steps">
+            <li><b>Open in Jira</b>: your search opens in a new Jira tab (you must be logged in).</li>
+            <li><b>Click your “Fetch Jira tickets” bookmark</b> in that tab.</li>
+            <li><b>Done</b>: the tickets fill the grid below. You do not need to paste anything.</li>
+          </ol>
+          <div id="jiraStatus" class="jira-status" aria-live="polite"></div>
+          <div id="jiraSetup" class="jira-setup">
+            <b>One-time setup:</b> drag this button to your bookmarks bar
             <a id="jiraBookmarklet" class="btn btn-secondary btn-sm" href="#" draggable="true">Fetch Jira tickets</a>
-            <button type="button" id="copyBookmarkletBtn" class="btn btn-secondary btn-sm">Copy bookmarklet code</button>
-          </li>
-          <li>Open any Jira page (odessainc.atlassian.net) while logged in and click the bookmark. It asks for the JQL (prefilled if your Jira search URL has one).</li>
-          <li>This app opens in a new tab with the grid already filled. Allow pop-ups for Jira if the browser asks. If the tab cannot be reached, a Copy box shows on the Jira page instead: copy it and paste into the grid.</li>
-        </ol>
-        <p class="hint">Fills Issue Type, Issue Key, Summary, Priority. Everything else stays for you to fill in. Nothing leaves your browser; no token is used.</p>
+            (press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> if the bar is hidden).
+            <button type="button" id="copyBookmarkletBtn" class="link-btn">Cannot drag? Copy the code instead</button>
+            <button type="button" id="jiraSetupDone" class="link-btn">I have added it</button>
+          </div>
+          <div id="jiraReady" class="jira-setup jira-ready" hidden>
+            ✔ Bookmark is set up. <button type="button" id="jiraSetupShow" class="link-btn">Show setup again</button>
+          </div>
+          <p class="hint jira-note">Fills Issue Type, Key, Summary, Priority, Datafix, BA SPOC, Applies To, test counts from the FTC file, and the fix version. Nothing leaves your browser; no token is used.</p>
+        </div>
       </details>
-      <div class="paste-zone">
-        <div class="paste-zone-label"><span class="pin">PASTE HERE</span> Excel rows</div>
+      <div id="roomNotice" class="room-notice" role="status" hidden></div>
+      <div id="roomResume" class="room-resume" hidden>
+        <div><b>Your shared sheet is still live.</b> <span id="roomResumeInfo"></span></div>
+        <div class="room-resume-actions">
+          <button type="button" id="roomResumeBtn" class="btn btn-primary btn-sm">Reconnect</button>
+          <button type="button" id="roomResumeForget" class="btn btn-secondary btn-sm">Forget it</button>
+        </div>
+      </div>
+
+      <div id="roomBar" class="room-card" hidden>
+        <div class="room-card-head">
+          <span class="room-dot" aria-hidden="true"></span>
+          <b>Shared live</b>
+          <span id="roomStatus" class="room-status"></span>
+          <span id="roomCount" class="room-count"></span>
+        </div>
+        <div id="roomPeople" class="room-people" aria-label="People in this sheet"></div>
+        <div class="room-card-link">
+          <input type="text" id="roomLink" readonly aria-label="Link to share">
+          <button type="button" id="roomCopyBtn" class="btn btn-primary btn-sm">Copy link</button>
+          <button type="button" id="roomGuestBtn" class="btn btn-secondary btn-sm" title="See exactly what the other BAs see">Open guest view ↗</button>
+          <button type="button" id="roomDeleteBtn" class="btn btn-secondary btn-sm btn-danger-outline" title="Closes the link for everyone. Your grid here stays.">Stop sharing</button>
+        </div>
+        <p class="room-card-hint">Send this link to the other BAs. They fill in their tickets and you see every change here instantly. When they are done, click <b>Parse &amp; add to sections</b>.</p>
+      </div>
+
+      <div id="guestBar" class="guest-card" hidden>
+        <div class="guest-head">
+          <h2>Add your tickets</h2>
+          <span id="guestStatus" class="room-status"></span>
+        </div>
+        <div id="guestRelease" class="guest-chips" aria-label="Release"></div>
+        <ul class="guest-steps">
+          <li>Add a row for each of your tickets, or paste rows copied from Excel.</li>
+          <li>Fill in the details. Everything saves automatically for everyone.</li>
+          <li>The release owner collects the tickets from this sheet. You can close the page when you are done.</li>
+        </ul>
+        <div class="guest-row">
+          <label class="guest-name">Your name
+            <input type="text" id="guestName" maxlength="40" placeholder="e.g. Priya" autocomplete="name">
+          </label>
+          <span class="guest-name-note">Added as BA SPOC on the tickets you add.</span>
+          <span id="guestCount" class="room-count"></span>
+          <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
+        </div>
+        <div id="guestPeople" class="room-people" aria-label="People in this sheet"></div>
+      </div>
+
+      <div id="guestState" class="guest-state" hidden>
+        <h2 id="guestStateTitle"></h2>
+        <p id="guestStateText"></p>
+        <div class="guest-state-actions" id="guestStateActions"></div>
+      </div>
+
+      <div class="paste-zone" id="ticketZone">
+        <div class="paste-zone-label"><span class="pin" id="zonePin">PASTE HERE</span> <span id="zoneLabel">Excel rows</span></div>
         <div class="paste-actions grid-toolbar" style="margin-top:0; margin-bottom:10px;">
           <button type="button" id="addGridRowBtn" class="btn btn-secondary btn-sm">+ Add row</button>
           <button type="button" id="missingReportBtn" class="btn btn-secondary btn-sm" title="List what is still blank, grouped by BA SPOC, ready to send">📝 Missing details</button>
@@ -109,22 +181,6 @@
             </div>
           </details>
           <span id="copyTicketTemplateStatus" class="status-msg"></span>
-        </div>
-        <div id="guestNote" class="guest-note" hidden>
-          <b>Release notes: add your tickets</b>
-          <div id="guestRelease" class="guest-release"></div>
-          <div>Fill in the details for your own tickets in the grid below. Changes save for everyone automatically.</div>
-        </div>
-        <div class="room-row">
-          <div id="roomBar" class="room-bar" hidden>
-            <b>Shared live</b>
-            <input type="text" id="roomLink" readonly aria-label="Shared link">
-            <button type="button" id="roomCopyBtn" class="btn btn-secondary btn-sm">Copy link</button>
-            <button type="button" id="roomDeleteBtn" class="btn btn-secondary btn-sm">Delete room</button>
-            <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
-            <span id="roomOnline" class="room-online"></span>
-            <span id="roomStatus" class="room-status"></span>
-          </div>
         </div>
         <div class="xl-help" id="xlHelp" hidden>
           <b>Excel mode: it works like a spreadsheet.</b>
@@ -170,6 +226,7 @@
         <div class="paste-actions parse-bar">
           <button type="button" id="parseBtn" class="btn btn-primary">Parse &amp; add to sections</button>
           <button type="button" id="clearTicketsBtn" class="btn btn-secondary btn-sm btn-danger-outline">🗑️ Clear parsed tickets</button>
+          <span id="roomChangeNote" class="room-change-note" hidden></span>
           <span id="pasteStatus" class="status-msg"></span>
           <span id="gridNeedsInput" class="status-msg grid-needs-input"></span>
         </div>
@@ -492,10 +549,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=67"></script>
-<script src="app.js?v=67"></script>
-<script src="excel-grid.js?v=67"></script>
-<script src="shared-room.js?v=67"></script>
-<script src="extras.js?v=67"></script>
+<script src="parsers.js?v=68"></script>
+<script src="app.js?v=68"></script>
+<script src="excel-grid.js?v=68"></script>
+<script src="shared-room.js?v=68"></script>
+<script src="extras.js?v=68"></script>
 </body>
 </html>

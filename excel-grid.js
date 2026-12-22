@@ -305,6 +305,11 @@
   }
   function deleteRows() {
     var rs = rows(), rc = rect(), removed = 0;
+    if (window.frngRoomActive) {
+      var withData = 0;
+      for (var q = rc.r1; q <= rc.r2; q++) if (rs[q] && visible(rs[q]) && Array.prototype.some.call(rs[q].children, function (td) { return td.isContentEditable && (td.textContent || "").trim(); })) withData++;
+      if (withData && !window.confirm("Delete " + withData + " row" + (withData === 1 ? "" : "s") + " with data? This also removes " + (withData === 1 ? "it" : "them") + " for everyone in the shared sheet.")) return 0;
+    }
     for (var r = rc.r1; r <= rc.r2; r++) if (rs[r] && visible(rs[r])) { rs[r].remove(); removed++; }
     while (body.children.length < GRID_MIN_ROWS) addGridRow(false);
     var n = Math.min(rc.r1, body.children.length - 1);
@@ -318,7 +323,7 @@
   // ---------- sort / filter ----------
   function sortBy(col) {
     var ci = GRID_COLUMNS.indexOf(col);
-    if (ci < 0) return;
+    if (ci < 0 || window.frngRoomGuest) return; // sorting in a shared sheet would reorder it for everyone
     sortState.dir = sortState.col === col ? -sortState.dir : 1;
     sortState.col = col;
     var activeTr = cellAt(act.r, act.c) ? cellAt(act.r, act.c).parentNode : null;
