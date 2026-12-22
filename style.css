@@ -1158,3 +1158,12 @@ body.room-guest #clearGridBtn,
 body.room-guest #copyTicketTemplateBtn { display: none !important; }
 
 .more-menu-list > .xl-toggle { display: none; }
+
+.guest-release { font-weight: 600; margin: 4px 0 6px; }
+body.room-guest #ticketsCard > h2,
+body.room-guest .paste-zone-label,
+body.room-guest #roomLink,
+body.room-guest #roomCopyBtn,
+body.room-guest .room-bar > b,
+body.room-guest .app-header .subtitle,
+body.room-guest #xlHelp { display: none !important; }

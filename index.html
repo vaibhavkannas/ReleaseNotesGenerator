@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=65" />
+<link rel="stylesheet" href="style.css?v=66" />
 </head>
 <body>
 <div class="app">
@@ -110,7 +110,11 @@
           </details>
           <span id="copyTicketTemplateStatus" class="status-msg"></span>
         </div>
-        <div id="guestNote" class="guest-note" hidden>You joined a shared grid. Fill in your own tickets; changes save for everyone automatically.</div>
+        <div id="guestNote" class="guest-note" hidden>
+          <b>Release notes: add your tickets</b>
+          <div id="guestRelease" class="guest-release"></div>
+          <div>Fill in the details for your own tickets in the grid below. Changes save for everyone automatically.</div>
+        </div>
         <div class="room-row">
           <div id="roomBar" class="room-bar" hidden>
             <b>Shared live</b>
@@ -488,10 +492,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=65"></script>
-<script src="app.js?v=65"></script>
-<script src="excel-grid.js?v=65"></script>
-<script src="shared-room.js?v=65"></script>
-<script src="extras.js?v=65"></script>
+<script src="parsers.js?v=66"></script>
+<script src="app.js?v=66"></script>
+<script src="excel-grid.js?v=66"></script>
+<script src="shared-room.js?v=66"></script>
+<script src="extras.js?v=66"></script>
 </body>
 </html>

@@ -29,6 +29,7 @@
 
   var MAX_AGE = 30 * 24 * 3600 * 1000; // rooms older than this are deleted when someone opens them
 var body, roomId = null, rowsRef = null, roomRef = null, db = null, timer = null;
+var metaRef = null, metaTimer = null, metaHandler = null;
 var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
   var last = {};        // rowId -> { o, v: [..values] } as last synced
   var listeners = [];
@@ -221,6 +222,7 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
       if (!body.children.length && !existing) addGridRow(false);
       timer = setInterval(pushChanges, 500);
       startPresence();
+      startMeta(isCreator);
       body.addEventListener("input", pushSoon);
       showBar(true);
       status("Live · connected");
@@ -269,7 +271,54 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     });
   }
 
+  // ---- release info shown to people who join ----
+  function collectMeta() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=site]:checked"), function (cb) {
+      var card = document.querySelector("[data-site-card][data-site=\"" + cb.value + "\"]");
+      if (!card) return;
+      var f = function (n) { var e = card.querySelector("[data-field=\"" + n + "\"]"); return e ? String(e.value || "").trim().slice(0, 60) : ""; };
+      out.push({ n: cb.value, v: f("cdVersion"), d: f("releaseDate") });
+    });
+    return out;
+  }
+  function pushMeta() { if (metaRef) metaRef.set({ sites: collectMeta() }).catch(function () {}); }
+  function metaSoon() { clearTimeout(metaTimer); metaTimer = setTimeout(pushMeta, 600); }
+  function renderMeta(val) {
+    var el = $("guestRelease");
+    if (!el) return;
+    el.textContent = "";
+    var sites = (val && val.sites) || [];
+    sites.forEach(function (s) {
+      if (!s || typeof s.n !== "string") return;
+      var line = document.createElement("div");
+      var parts = [String(s.n)];
+      if (s.v) parts.push("version " + s.v);
+      if (s.d) parts.push("release date " + s.d);
+      line.textContent = parts.join(" · ");
+      el.appendChild(line);
+    });
+  }
+  function startMeta(isCreator) {
+    metaRef = roomRef.child("meta");
+    if (isCreator) {
+      pushMeta();
+      metaHandler = metaSoon;
+      ["siteDetailCards"].forEach(function (id) { var e = $(id); if (e) { e.addEventListener("input", metaHandler); e.addEventListener("change", metaHandler); } });
+      Array.prototype.forEach.call(document.querySelectorAll("input[name=site]"), function (cb) { cb.addEventListener("change", metaHandler); });
+    } else {
+      metaRef.on("value", function (s) { renderMeta(s.val()); });
+    }
+  }
+
   function detach(keepUi) {
+    clearTimeout(metaTimer);
+    if (metaHandler) {
+      var sc = $("siteDetailCards"); if (sc) { sc.removeEventListener("input", metaHandler); sc.removeEventListener("change", metaHandler); }
+      Array.prototype.forEach.call(document.querySelectorAll("input[name=site]"), function (cb) { cb.removeEventListener("change", metaHandler); });
+      metaHandler = null;
+    }
+    if (metaRef) { try { metaRef.off(); } catch (e) {} metaRef = null; }
     if (presRef) { try { presRef.off(); } catch (e) {} }
     if (meRef) { try { meRef.remove(); } catch (e) {} }
     body.removeEventListener("focusin", onFocusPres);
