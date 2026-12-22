@@ -1133,3 +1133,26 @@ body {
 .frng-modal-box textarea { width: 100%; box-sizing: border-box; height: 300px; margin: 10px 0; font: 13px ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid #b8ccd8; border-radius: 6px; }
 .room-online { font-size: 12px; font-weight: 600; color: #7a5a00; }
 td.pres-other { box-shadow: inset 0 0 0 2px var(--pres, #d9822b) !important; }
+
+/* --- Toolbar: More menu, guest view of a shared grid --- */
+.more-menu { position: relative; display: inline-block; }
+.more-menu > summary { list-style: none; cursor: pointer; }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu-list { position: absolute; z-index: 50; top: 100%; left: 0; margin-top: 4px; min-width: 210px; background: #fff; border: 1px solid #b8ccd8; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; }
+.more-menu-list > button, .more-menu-list > label { text-align: left; background: none; border: 0; padding: 7px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.more-menu-list > button[hidden] { display: none; }
+.more-menu-list > button:hover, .more-menu-list > label:hover { background: #eef4f8; }
+.more-menu-list > .danger { color: #b3261e; border-top: 1px solid #e2e8ee; margin-top: 4px; border-radius: 0 0 6px 6px; }
+.guest-note { background: #eef7f0; border: 1px solid #b9dcc3; color: #1d6f42; border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; font-size: 13px; }
+body.room-guest .toolbar-card,
+body.room-guest main > section.card:not(#ticketsCard),
+body.room-guest #draftBanner,
+body.room-guest .template-status,
+body.room-guest #ticketsCard > p.hint,
+body.room-guest #jiraImport,
+body.room-guest #ticketsCard .parse-bar,
+body.room-guest #shareLiveBtn,
+body.room-guest #roomDeleteBtn,
+body.room-guest #uploadGridBtn,
+body.room-guest #clearGridBtn,
+body.room-guest #copyTicketTemplateBtn { display: none !important; }

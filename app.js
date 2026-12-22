@@ -61,7 +61,7 @@ const SECTION_LABELS = {
 const GRID_COLUMNS = ["issueType", "key", "summary", "priority", "targetSection", "subType", "datafix", "sites", "numTestCases", "testCasesPassed", "testCasesFailed", "comments", "baSpoc"];
 // baSpoc is a working note for the BA only: it lives in the grid (copy/draft/
 // autosave) but is never copied into the parsed sections or the documents.
-const GRID_HEADER_ROW = ["Issue Type", "Issue Key", "Summary", "Priority", "Release Notes Section", "Type", "Datafix", "Applies To (Core/PP/CP)", "# Test Cases", "# Passed", "# Failed", "Comments", "BA SPOC"];
+const GRID_HEADER_ROW = ["Issue Type", "Issue Key", "Summary", "Priority", "Release Notes Section", "RBS / EBC", "Datafix", "Applies To (Core/PP/CP)", "# Test Cases", "# Passed", "# Failed", "Comments", "BA SPOC"];
 const GRID_MIN_ROWS = 4;
 
 const EXAMPLE_TICKET_ROWS = [
@@ -1083,6 +1083,8 @@ function pasteDetailsPlaceholderText() {
 }
 
 function autosaveDraft() {
+  // A person who only joined a shared grid keeps no draft of it in this browser.
+  if (document.body.classList.contains("room-guest")) return;
   try {
     const state = serializeFormState();
     // Skip the write (not just the later restore-banner check) so an

@@ -169,7 +169,7 @@ const HEADER_KEYWORDS = {
   summary: ["summary"],
   priority: ["priority"],
   targetSection: ["release notes section", "notes section", "release section"],
-  subType: ["ticket type", "type"], // only matched if "issue type"/"target section" didn't already match on the same cell
+  subType: ["ticket type", "type", "rbs / ebc", "rbs/ebc", "rbs ebc"], // only matched if "issue type"/"target section" didn't already match on the same cell
   sites: ["core/pp/cp", "core/cp/pp", "applies to", "environment", "site", "sites", "core"],
   datafix: ["datafix", "data fix"],
   assignee: ["assignee"],

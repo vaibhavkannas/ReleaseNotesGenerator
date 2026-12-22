@@ -576,7 +576,6 @@
     render();
     var seen = false;
     try { seen = localStorage.getItem(LS_SEEN) === "1"; localStorage.setItem(LS_SEEN, "1"); } catch (e) {}
-    if (!seen) help.hidden = false; // first time only: show the shortcuts once
   }
 
   // ---------- keyboard ----------
@@ -832,8 +831,8 @@
       try { localStorage.setItem(LS_MODE, toggle.checked ? "1" : "0"); } catch (e) {}
     });
 
-    var saved = false;
-    try { saved = localStorage.getItem(LS_MODE) === "1"; } catch (e) {}
+    var saved = true;
+    try { saved = localStorage.getItem(LS_MODE) !== "0"; } catch (e) {} // on unless the person turned it off
     toggle.checked = saved;
     setMode(saved);
   }

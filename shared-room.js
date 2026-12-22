@@ -283,6 +283,12 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     window.frngRoomActive = false;
     if (!keepUi) showBar(false);
     if (location.hash.indexOf("room=") >= 0) history.replaceState(null, "", location.pathname + location.search);
+    setGuest(false);
+  }
+  // A person who opens someone else's link only gets the shared grid, not the rest of the app.
+  function setGuest(on) {
+    document.body.classList.toggle("room-guest", !!on);
+    var n = $("guestNote"); if (n) n.hidden = !on;
   }
 
   function showBar(on) {
@@ -299,6 +305,7 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
       "• Use Delete room when the release notes are done.\n\nContinue?");
     if (!ok) return;
     var id = rnd(24);
+    try { localStorage.setItem("frng_owner_" + id, "1"); } catch (e) {}
     history.replaceState(null, "", location.pathname + location.search + "#room=" + id);
     status("Connecting…");
     roomId = id;
@@ -313,7 +320,7 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     if (!rowsRef) return;
     if (!window.confirm("Delete this room for everyone? The shared copy is removed from Firebase. Your grid here stays as it is.")) return;
     var ref = rowsRef.parent;
-    ref.remove().then(function () { leave(); }, function (e) { status("Could not delete: " + (e && e.message ? e.message : e), true); });
+    ref.remove().then(function () { try { localStorage.removeItem("frng_owner_" + roomId); } catch (e) {} leave(); }, function (e) { status("Could not delete: " + (e && e.message ? e.message : e), true); });
   }
 
   function init() {
@@ -331,6 +338,9 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
 
     var m = location.hash.match(/room=([A-Za-z0-9]{20,64})/);
     if (m) {
+      var owner = false;
+      try { owner = localStorage.getItem("frng_owner_" + m[1]) === "1"; } catch (e) {}
+      setGuest(!owner);
       showBar(true);
       linkBox.value = location.href;
       status("Connecting…");

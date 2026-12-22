@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=63" />
+<link rel="stylesheet" href="style.css?v=64" />
 </head>
 <body>
 <div class="app">
@@ -70,7 +70,7 @@
     </section>
 
     <!-- Ticket paste importer -->
-    <section class="card">
+    <section class="card" id="ticketsCard">
       <h2><span class="step-num">3</span>Tickets — paste from Excel</h2>
       <p class="hint">
         Click any cell and paste your rows — copying straight out of Excel or Google Sheets works as-is,
@@ -91,19 +91,27 @@
       </details>
       <div class="paste-zone">
         <div class="paste-zone-label"><span class="pin">PASTE HERE</span> Excel rows</div>
-        <div class="paste-actions" style="margin-top:0; margin-bottom:10px;">
-          <button type="button" id="copyTicketTemplateBtn" class="btn btn-secondary btn-sm">📋 Insert example rows</button>
+        <div class="paste-actions grid-toolbar" style="margin-top:0; margin-bottom:10px;">
           <button type="button" id="addGridRowBtn" class="btn btn-secondary btn-sm">+ Add row</button>
-          <button type="button" id="copyGridBtn" class="btn btn-secondary btn-sm">📤 Copy grid</button>
-          <button type="button" id="downloadGridBtn" class="btn btn-secondary btn-sm" title="Save the grid as an Excel file">⬇ Download Excel</button>
-          <button type="button" id="uploadGridBtn" class="btn btn-secondary btn-sm" title="Load a grid from an Excel file saved with Download Excel (or any sheet with the same headers)">⬆ Upload Excel</button>
-          <input type="file" id="uploadGridInput" accept=".xlsx" hidden>
           <button type="button" id="missingReportBtn" class="btn btn-secondary btn-sm" title="List what is still blank, grouped by BA SPOC, ready to send">📝 Missing details</button>
-          <button type="button" id="clearGridBtn" class="btn btn-secondary btn-sm btn-danger-outline">🧹 Clear grid</button>
+          <button type="button" id="shareLiveBtn" class="btn btn-secondary btn-sm" title="Let the team fill in their own tickets in this grid at the same time">👥 Share live</button>
+          <details class="more-menu" id="moreMenu">
+            <summary class="btn btn-secondary btn-sm">⋯ More</summary>
+            <div class="more-menu-list">
+              <button type="button" id="copyTicketTemplateBtn">📋 Insert example rows</button>
+              <button type="button" id="copyGridBtn">📤 Copy grid</button>
+              <button type="button" id="downloadGridBtn" title="Save the grid as an Excel file">⬇ Download Excel</button>
+              <button type="button" id="uploadGridBtn" title="Load a grid from an Excel file saved with Download Excel">⬆ Upload Excel</button>
+              <input type="file" id="uploadGridInput" accept=".xlsx" hidden>
+              <button type="button" id="xlHelpBtn" hidden>⌨ Keyboard shortcuts</button>
+              <label class="xl-toggle" title="Spreadsheet-style editing for the grid. Off = plain grid."><input type="checkbox" id="xlModeToggle" checked> Excel mode</label>
+              <button type="button" id="clearGridBtn" class="danger">🧹 Clear grid</button>
+            </div>
+          </details>
           <span id="copyTicketTemplateStatus" class="status-msg"></span>
         </div>
+        <div id="guestNote" class="guest-note" hidden>You joined a shared grid. Fill in your own tickets; changes save for everyone automatically.</div>
         <div class="room-row">
-          <button type="button" id="shareLiveBtn" class="btn btn-secondary btn-sm" title="Let the team fill in their own tickets in this grid at the same time">Share live</button>
           <div id="roomBar" class="room-bar" hidden>
             <b>Shared live</b>
             <input type="text" id="roomLink" readonly aria-label="Shared link">
@@ -113,12 +121,6 @@
             <span id="roomOnline" class="room-online"></span>
             <span id="roomStatus" class="room-status"></span>
           </div>
-        </div>
-        <div class="xl-toggle-row">
-          <label class="xl-toggle" title="Spreadsheet-style editing for the grid. Off = the grid works as before.">
-            <input type="checkbox" id="xlModeToggle"> Excel mode <span class="xl-badge">new</span>
-          </label>
-          <button type="button" id="xlHelpBtn" class="btn btn-secondary btn-sm" hidden>? Shortcuts</button>
         </div>
         <div class="xl-help" id="xlHelp" hidden>
           <b>Excel mode: it works like a spreadsheet.</b>
@@ -147,7 +149,7 @@
                 <th data-col="summary">Summary</th>
                 <th data-col="priority">Priority</th>
                 <th data-col="targetSection">Release Notes Section</th>
-                <th data-col="subType">Type</th>
+                <th data-col="subType" title="Only for Tasks: RBS or EBC. Leave blank otherwise.">RBS / EBC</th>
                 <th data-col="datafix">Datafix</th>
                 <th data-col="sites">Applies To (Core/PP/CP)</th>
                 <th data-col="numTestCases"># Test Cases</th>
@@ -161,7 +163,7 @@
             <tbody id="pasteGridBody"></tbody>
           </table>
         </div>
-        <div class="paste-actions">
+        <div class="paste-actions parse-bar">
           <button type="button" id="parseBtn" class="btn btn-primary">Parse &amp; add to sections</button>
           <button type="button" id="clearTicketsBtn" class="btn btn-secondary btn-sm btn-danger-outline">🗑️ Clear parsed tickets</button>
           <span id="pasteStatus" class="status-msg"></span>
@@ -486,10 +488,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=63"></script>
-<script src="app.js?v=63"></script>
-<script src="excel-grid.js?v=63"></script>
-<script src="shared-room.js?v=63"></script>
-<script src="extras.js?v=63"></script>
+<script src="parsers.js?v=64"></script>
+<script src="app.js?v=64"></script>
+<script src="excel-grid.js?v=64"></script>
+<script src="shared-room.js?v=64"></script>
+<script src="extras.js?v=64"></script>
 </body>
 </html>

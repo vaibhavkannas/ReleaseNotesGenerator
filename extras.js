@@ -222,6 +222,11 @@
     dl.addEventListener("click", downloadExcel);
     up.addEventListener("click", function () { inp.value = ""; inp.click(); });
     inp.addEventListener("change", function () { uploadExcel(inp.files && inp.files[0]); });
+    var mm = $("moreMenu");
+    if (mm) {
+      mm.addEventListener("click", function (e) { if (e.target.closest("button")) mm.open = false; });
+      document.addEventListener("click", function (e) { if (mm.open && !mm.contains(e.target)) mm.open = false; });
+    }
     mr.addEventListener("click", function () { showModal("Details still needed", buildMissingReport()); });
     // Capture phase on the button itself runs before the Parse handler in app.js.
     pb.addEventListener("click", function (e) {
