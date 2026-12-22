@@ -1054,3 +1054,82 @@ body {
 .excel-grid td.needs-input[contenteditable="true"]:focus { background: #fff8e1 !important; }
 .grid-needs-input { margin-left: 12px; font-weight: 600; }
 .grid-needs-input.is-warn { color: #b25e00; }
+
+/* --- Excel mode (opt-in, see excel-grid.js). Nothing below applies unless the
+       grid has the .xl-on class, so the default grid is unchanged. --- */
+.xl-toggle-row { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.xl-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; user-select: none; }
+.xl-badge { background: #1d6f42; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.xl-help { margin: 0 0 10px; padding: 10px 14px; background: #f1f8f4; border: 1px solid #b9dcc8; border-radius: 8px; font-size: 13px; }
+.xl-help[hidden], .xl-bar[hidden] { display: none; }
+.xl-help ul { margin: 6px 0 8px; padding-left: 20px; columns: 2; column-gap: 28px; }
+.xl-help li { margin: 2px 0; break-inside: avoid; }
+.xl-help kbd { background: #fff; border: 1px solid #b9c7cf; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, Consolas, monospace; }
+.xl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; padding: 6px 8px; background: #f1f6f9; border: 1px solid #cfdde6; border-radius: 8px; }
+.xl-bar button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid #b8ccd8; background: #fff; border-radius: 5px; cursor: pointer; }
+.xl-bar button:hover:not(:disabled) { background: #e6f0f6; }
+.xl-bar button:disabled { opacity: .45; cursor: default; }
+.xl-sep { width: 1px; height: 20px; background: #cfdde6; }
+.xl-search { font: inherit; font-size: 12.5px; padding: 4px 8px; min-width: 190px; border: 1px solid #b8ccd8; border-radius: 5px; }
+.xl-count { font-size: 12px; color: #456; font-weight: 600; }
+
+.excel-grid.xl-on { table-layout: fixed; font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 13px; }
+.excel-grid.xl-on th { padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; }
+.excel-grid.xl-on thead tr:first-child th[data-col] { cursor: pointer; }
+.excel-grid.xl-on thead tr:first-child th[data-sort="1"]::after { content: " ▲"; font-size: 10px; }
+.excel-grid.xl-on thead tr:first-child th[data-sort="-1"]::after { content: " ▼"; font-size: 10px; }
+.xl-rs { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.xl-rs:hover { background: rgba(255, 255, 255, .45); }
+.excel-grid.xl-on th { position: sticky; }
+.excel-grid .xl-filter-row th { background: #e8f0f5; padding: 3px 4px; top: var(--xl-head-h, 32px); z-index: 2; }
+.excel-grid .xl-filter-row input { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 2px 5px; border: 1px solid #b8ccd8; border-radius: 3px; background: #fff; }
+.excel-grid:not(.xl-on) .xl-filter-row { display: none; }
+.xl-hidden { display: none; }
+
+.excel-grid.xl-on td[contenteditable="true"] {
+  position: relative; min-width: 0; padding: 5px 8px; cursor: cell; background-color: #fff;
+  scroll-margin-top: 80px; scroll-margin-left: 260px;
+}
+.excel-grid.xl-on tr:nth-child(even) td[contenteditable="true"] { background-color: #f6f9fb; }
+.excel-grid.xl-on td[contenteditable="true"]:focus,
+.excel-grid.xl-on tr:nth-child(even) td[contenteditable="true"]:focus { background-color: #fff; box-shadow: none; }
+.excel-grid.xl-on td.xl-sel:not(.xl-active) { background-image: linear-gradient(rgba(29, 111, 66, .14), rgba(29, 111, 66, .14)); }
+.excel-grid.xl-on td.needs-input.xl-sel:not(.xl-active) { background-image: linear-gradient(rgba(29, 111, 66, .14), rgba(29, 111, 66, .14)) !important; }
+.excel-grid.xl-on td.xl-active { box-shadow: inset 0 0 0 2px #1d6f42 !important; }
+.excel-grid.xl-on td.xl-editing { box-shadow: inset 0 0 0 2px #1d6f42, 0 0 0 1px #1d6f42 !important; background-color: #fff !important; cursor: text; }
+.excel-grid.xl-on td.xl-br::after { content: ""; position: absolute; right: 0; bottom: 0; width: 8px; height: 8px; background: #1d6f42; border: 1px solid #fff; cursor: crosshair; z-index: 5; }
+.excel-grid.xl-on td.xl-active.xl-list { padding-right: 28px; }
+.excel-grid.xl-on td.xl-active.xl-list::before {
+  content: "▾"; position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 20px; height: 18px;
+  line-height: 18px; text-align: center; font-size: 12px; color: #234; background: #e9f1f5; border: 1px solid #b8ccd8; border-radius: 3px; pointer-events: none;
+}
+.excel-grid.xl-on td.xl-active.xl-editing.xl-list::before { display: none; }
+/* frozen first two columns */
+.excel-grid.xl-on th:nth-child(-n+2), .excel-grid.xl-on td:nth-child(-n+2) { position: sticky; }
+.excel-grid.xl-on th:nth-child(1), .excel-grid.xl-on td:nth-child(1) { left: 0; }
+.excel-grid.xl-on th:nth-child(2), .excel-grid.xl-on td:nth-child(2) { left: var(--xl-w0, 120px); border-right: 2px solid #9db8c7; }
+.excel-grid.xl-on td:nth-child(-n+2) { z-index: 1; }
+.excel-grid.xl-on th:nth-child(-n+2) { z-index: 4; }
+
+.xl-pop { position: fixed; z-index: 3000; min-width: 160px; max-height: 280px; overflow: auto; padding: 4px 0; background: #fff; border: 1px solid #9db8c7; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); font: 13px "Segoe UI", Arial, sans-serif; }
+.xl-pop button, .xl-pop label { display: block; width: 100%; box-sizing: border-box; text-align: left; padding: 6px 14px; border: 0; background: none; font: inherit; cursor: pointer; color: var(--text); }
+.xl-pop button:hover, .xl-pop label:hover { background: #e6f0f6; }
+.xl-pop .xl-pop-on { font-weight: 700; background: #eef6f1; }
+.xl-pop .xl-pop-clear { color: #7a8a96; border-top: 1px solid #e3ebf0; }
+.xl-pop .xl-pop-apply { margin-top: 2px; border-top: 1px solid #e3ebf0; font-weight: 700; color: #1d6f42; }
+.xl-pop-sep { height: 1px; background: #e3ebf0; margin: 4px 0; }
+
+/* --- Shared live room (see shared-room.js) --- */
+.room-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #fff7e0; border: 1px solid #ecd48a; border-radius: 8px; flex: 1; }
+.room-bar[hidden], #shareLiveBtn[hidden] { display: none; }
+.room-bar input { flex: 1; min-width: 220px; font: 12px ui-monospace, Consolas, monospace; padding: 4px 6px; border: 1px solid #ccd; border-radius: 4px; }
+.room-status { font-size: 12px; font-weight: 600; color: #1d6f42; }
+.room-status.is-bad { color: #b00020; }
+
+/* --- Extras: modal for the missing-details report, shared-room presence --- */
+.frng-modal { position: fixed; inset: 0; z-index: 4000; background: rgba(0, 0, 0, .4); display: flex; align-items: center; justify-content: center; }
+.frng-modal-box { background: #fff; border-radius: 10px; padding: 16px; width: min(640px, 92vw); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.frng-modal-box textarea { width: 100%; box-sizing: border-box; height: 300px; margin: 10px 0; font: 13px ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid #b8ccd8; border-radius: 6px; }
+.room-online { font-size: 12px; font-weight: 600; color: #7a5a00; }
+td.pres-other { box-shadow: inset 0 0 0 2px var(--pres, #d9822b) !important; }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=57" />
+<link rel="stylesheet" href="style.css?v=61" />
 </head>
 <body>
 <div class="app">
@@ -95,8 +95,48 @@
           <button type="button" id="copyTicketTemplateBtn" class="btn btn-secondary btn-sm">📋 Insert example rows</button>
           <button type="button" id="addGridRowBtn" class="btn btn-secondary btn-sm">+ Add row</button>
           <button type="button" id="copyGridBtn" class="btn btn-secondary btn-sm">📤 Copy grid</button>
+          <button type="button" id="downloadGridBtn" class="btn btn-secondary btn-sm" title="Save the grid as an Excel file">⬇ Download Excel</button>
+          <button type="button" id="uploadGridBtn" class="btn btn-secondary btn-sm" title="Load a grid from an Excel file saved with Download Excel (or any sheet with the same headers)">⬆ Upload Excel</button>
+          <input type="file" id="uploadGridInput" accept=".xlsx" hidden>
+          <button type="button" id="missingReportBtn" class="btn btn-secondary btn-sm" title="List what is still blank, grouped by BA SPOC, ready to send">📝 Missing details</button>
           <button type="button" id="clearGridBtn" class="btn btn-secondary btn-sm btn-danger-outline">🧹 Clear grid</button>
           <span id="copyTicketTemplateStatus" class="status-msg"></span>
+        </div>
+        <div class="room-row">
+          <button type="button" id="shareLiveBtn" class="btn btn-secondary btn-sm" title="Let the team fill in their own tickets in this grid at the same time">Share live</button>
+          <div id="roomBar" class="room-bar" hidden>
+            <b>Shared live</b>
+            <input type="text" id="roomLink" readonly aria-label="Shared link">
+            <button type="button" id="roomCopyBtn" class="btn btn-secondary btn-sm">Copy link</button>
+            <button type="button" id="roomDeleteBtn" class="btn btn-secondary btn-sm">Delete room</button>
+            <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
+            <span id="roomOnline" class="room-online"></span>
+            <span id="roomStatus" class="room-status"></span>
+          </div>
+        </div>
+        <div class="xl-toggle-row">
+          <label class="xl-toggle" title="Spreadsheet-style editing for the grid. Off = the grid works as before.">
+            <input type="checkbox" id="xlModeToggle"> Excel mode <span class="xl-badge">new</span>
+          </label>
+          <button type="button" id="xlHelpBtn" class="btn btn-secondary btn-sm" hidden>? Shortcuts</button>
+        </div>
+        <div class="xl-help" id="xlHelp" hidden>
+          <b>Excel mode: it works like a spreadsheet.</b>
+          <ul>
+            <li>Click a cell to select it, drag to select many cells (or <kbd>Shift</kbd>+click)</li>
+            <li>Just start typing to replace a cell. <kbd>F2</kbd> or double-click edits what is there</li>
+            <li><kbd>Enter</kbd> / <kbd>Tab</kbd> / arrow keys move. <kbd>Esc</kbd> cancels an edit</li>
+            <li><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> copy, cut and paste cells or blocks</li>
+            <li><kbd>Delete</kbd> clears the selected cells</li>
+            <li><kbd>Ctrl</kbd>+<kbd>D</kbd> fills down, <kbd>Ctrl</kbd>+<kbd>R</kbd> fills right. Drag the small green square to fill</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo</li>
+            <li>Cells with a ▾ have a list: click the ▾ or press <kbd>Alt</kbd>+<kbd>↓</kbd></li>
+            <li>Click a column title to sort. Type in the filter boxes under the titles to filter</li>
+            <li>Drag the edge of a column title to resize it</li>
+            <li>Right-click a cell to insert or delete rows</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-sm" data-xl-close>Got it</button>
+          Turn the checkbox off any time to go back to the simple grid.
         </div>
         <div class="excel-grid-scroll">
           <table class="excel-grid" id="pasteGrid">
@@ -437,7 +477,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=57"></script>
-<script src="app.js?v=57"></script>
+<script src="parsers.js?v=61"></script>
+<script src="app.js?v=61"></script>
+<script src="excel-grid.js?v=61"></script>
+<script src="shared-room.js?v=62"></script>
+<script src="extras.js?v=61"></script>
 </body>
 </html>

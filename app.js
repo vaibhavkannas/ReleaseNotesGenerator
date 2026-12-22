@@ -242,7 +242,7 @@ function jiraFetchBookmarklet(appUrl) {
   try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
   var appWin = null;
   try { appWin = window.open(appUrl, "_blank"); } catch (e) { appWin = null; }
-  var rows = [];
+  var rows = [], items = [], versions = {};
   // Extra Jira fields looked up BY NAME (field ids differ per Jira site). Each
   // group becomes one column, headed with a label the grid already understands.
   // A group is skipped when no field with one of its names exists.
@@ -278,7 +278,7 @@ function jiraFetchBookmarklet(appUrl) {
       .catch(function () {});
   }
   function fieldList() {
-    var ids = ["summary", "priority", "issuetype"];
+    var ids = ["summary", "priority", "issuetype", "attachment", "fixVersions"];
     groups.forEach(function (g) { ids = ids.concat(g.ids); });
     return ids.join(",");
   }
@@ -303,10 +303,168 @@ function jiraFetchBookmarklet(appUrl) {
             g.ids.forEach(function (id) { if (!val) val = flat(f[id]); });
             cells.push(val);
           });
-          rows.push(cells.map(q).join("\t"));
+          (Array.isArray(f.fixVersions) ? f.fixVersions : []).forEach(function (fv) {
+            if (!fv || !fv.name) return;
+            if (!versions[fv.name]) versions[fv.name] = { n: 0, date: fv.releaseDate || "" };
+            versions[fv.name].n++;
+          });
+          items.push({ cells: cells, atts: Array.isArray(f.attachment) ? f.attachment : [], count: 0 });
         });
         if (d.nextPageToken && !d.isLast && (d.issues || []).length) return page(d.nextPageToken);
       });
+  }
+  // ---- FTC test-case counting (xlsx attachments, read in the browser) ----
+  // Finds the ticket's FTC workbook among its attachments, downloads it with
+  // the user's Jira session, reads it with the built-in DecompressionStream
+  // (no library) and counts the case rows. Passed = total, Failed = 0.
+  var ftc = { found: 0, counted: 0, failed: 0, err: "" };
+  var prog = null;
+  function progress(msg) {
+    if (!prog) {
+      prog = document.createElement("div");
+      prog.style.cssText = "position:fixed;top:20px;right:20px;z-index:2147483647;background:#0052cc;color:#fff;border-radius:6px;padding:10px 14px;font:14px Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+      document.body.appendChild(prog);
+    }
+    prog.textContent = msg;
+  }
+  function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+  var ID_RE = /^(sl no|sr no|s no|serial no|serial number|scenario|scenario (no|id|number)|test (case|scenario)|test (case|scenario) (no|id|number)|tc|tc (no|id|number)|case (no|id|number))$/;
+  var DESC_RE = /^(description|scenario description|(test )?(case|scenario) (name|title|description))$/;
+  var SKIP_SHEET = /defect|bug|summary|cover|instruction|legend|history|revision|change log|read ?me/i;
+  function pickFtc(atts) {
+    var x = atts.filter(function (a) { return /\.xls[xm]$/i.test(a.filename || ""); });
+    var named = x.filter(function (a) { return /ftc|functional test|test[\s_-]*(case|scenario|plan|script)|\btc\b|scenario/i.test(a.filename || ""); });
+    var list = named.length ? named : (x.length === 1 ? x : []);
+    list.sort(function (a, b) { return String(b.created || "").localeCompare(String(a.created || "")); });
+    return list.slice(0, 3);
+  }
+  function inflateRaw(u8) {
+    var ds = new DecompressionStream("deflate-raw");
+    var w = ds.writable.getWriter();
+    w.write(u8); w.close();
+    return new Response(ds.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function zipEntries(buf) {
+    var v = new DataView(buf), u8 = new Uint8Array(buf), n = u8.length, e = -1, p, i;
+    for (p = n - 22; p >= Math.max(0, n - 65557); p--) { if (v.getUint32(p, true) === 0x06054b50) { e = p; break; } }
+    if (e < 0) throw new Error("not a zip/xlsx file");
+    var cnt = v.getUint16(e + 10, true), off = v.getUint32(e + 16, true), out = {};
+    for (i = 0; i < cnt; i++) {
+      if (v.getUint32(off, true) !== 0x02014b50) break;
+      var nl = v.getUint16(off + 28, true), xl = v.getUint16(off + 30, true), cl = v.getUint16(off + 32, true);
+      var name = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nl));
+      out[name] = { method: v.getUint16(off + 10, true), csize: v.getUint32(off + 20, true), lh: v.getUint32(off + 42, true) };
+      off += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  function zipRead(buf, ents, name) {
+    var en = ents[name];
+    if (!en) return Promise.resolve(null);
+    var v = new DataView(buf), u8 = new Uint8Array(buf);
+    var s = en.lh + 30 + v.getUint16(en.lh + 26, true) + v.getUint16(en.lh + 28, true);
+    var data = u8.subarray(s, s + en.csize);
+    var pr = en.method === 0 ? Promise.resolve(data) : inflateRaw(data);
+    return pr.then(function (b) { return new TextDecoder().decode(b); });
+  }
+  function xml(t) { return new DOMParser().parseFromString(t, "text/xml"); }
+  function colIdx(ref) {
+    var m = /^([A-Z]+)/.exec(ref || "");
+    if (!m) return -1;
+    var n = 0;
+    for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64;
+    return n - 1;
+  }
+  function sheetRows(doc, shared) {
+    var out = [], rs = doc.getElementsByTagName("row");
+    for (var r = 0; r < rs.length; r++) {
+      var cells = [], cs = rs[r].getElementsByTagName("c");
+      for (var k = 0; k < cs.length; k++) {
+        var c = cs[k], t = c.getAttribute("t"), idx = colIdx(c.getAttribute("r")), val = "";
+        if (idx < 0) idx = cells.length;
+        if (t === "inlineStr") {
+          var ts = c.getElementsByTagName("t");
+          for (var j = 0; j < ts.length; j++) val += ts[j].textContent;
+        } else {
+          var ve = c.getElementsByTagName("v")[0];
+          val = ve ? ve.textContent : "";
+          if (t === "s") val = shared[+val] || "";
+        }
+        cells[idx] = String(val).trim();
+      }
+      out.push(cells);
+    }
+    return out;
+  }
+  function countSheet(rows) {
+    var hRow = -1, hCol = -1, h, n = Math.min(rows.length, 25);
+    for (h = 0; h < n && hRow < 0; h++) {
+      var cells = rows[h], filled = 0;
+      cells.forEach(function (c) { if (c) filled++; });
+      if (filled < 3) continue;
+      var col = -1;
+      cells.forEach(function (c, i) { if (col < 0 && ID_RE.test(norm(c))) col = i; });
+      if (col < 0) cells.forEach(function (c, i) { if (col < 0 && DESC_RE.test(norm(c))) col = i; });
+      if (col >= 0) { hRow = h; hCol = col; }
+    }
+    if (hRow < 0) return 0;
+    var count = 0, prev = null;
+    for (var r = hRow + 1; r < rows.length; r++) {
+      var id = rows[r][hCol], filledCells = 0;
+      rows[r].forEach(function (c) { if (c) filledCells++; });
+      if (!id || filledCells < 2 || /^(total|summary|note|notes|legend)\b/i.test(id)) continue;
+      if (id === prev) continue; // same id repeated on consecutive step rows
+      prev = id;
+      count++;
+    }
+    return count;
+  }
+  function countXlsx(buf) {
+    if (typeof DecompressionStream === "undefined") throw new Error("this browser cannot read xlsx");
+    var ents = zipEntries(buf);
+    return Promise.all([zipRead(buf, ents, "xl/workbook.xml"), zipRead(buf, ents, "xl/_rels/workbook.xml.rels"), zipRead(buf, ents, "xl/sharedStrings.xml")]).then(function (r) {
+      if (!r[0]) throw new Error("not an xlsx workbook");
+      var rel = {}, shared = [], i, j;
+      if (r[1]) { var rl = xml(r[1]).getElementsByTagName("Relationship"); for (i = 0; i < rl.length; i++) rel[rl[i].getAttribute("Id")] = rl[i].getAttribute("Target"); }
+      if (r[2]) {
+        var sis = xml(r[2]).getElementsByTagName("si");
+        for (i = 0; i < sis.length; i++) { var ts = sis[i].getElementsByTagName("t"), s = ""; for (j = 0; j < ts.length; j++) s += ts[j].textContent; shared.push(s); }
+      }
+      var sheets = xml(r[0]).getElementsByTagName("sheet"), jobs = [];
+      for (i = 0; i < sheets.length; i++) {
+        var nm = sheets[i].getAttribute("name") || "", tg = rel[sheets[i].getAttribute("r:id")];
+        if (!tg || SKIP_SHEET.test(nm)) continue;
+        jobs.push(zipRead(buf, ents, tg.charAt(0) === "/" ? tg.slice(1) : "xl/" + tg).then(function (t) { return t ? countSheet(sheetRows(xml(t), shared)) : 0; }));
+      }
+      return Promise.all(jobs).then(function (a) { return a.reduce(function (x, y) { return x + y; }, 0); });
+    });
+  }
+  function tryFtc(it, list, n) {
+    if (n >= list.length) return Promise.resolve();
+    return fetch(list[n].content, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("download returned " + r.status); return r.arrayBuffer(); })
+      .then(countXlsx)
+      .then(function (c) {
+        if (c > 0) { it.count = c; ftc.counted++; return; }
+        return tryFtc(it, list, n + 1);
+      }, function (e) {
+        ftc.failed++;
+        if (!ftc.err) ftc.err = e && e.message ? e.message : String(e);
+        return tryFtc(it, list, n + 1);
+      });
+  }
+  function ftcPhase() {
+    var todo = items.filter(function (it) { return pickFtc(it.atts).length; });
+    ftc.found = todo.length;
+    if (!todo.length) return Promise.resolve();
+    var next = 0, done = 0;
+    progress("Reading FTC files 0/" + todo.length + "...");
+    function worker() {
+      if (next >= todo.length) return Promise.resolve();
+      var it = todo[next++];
+      return tryFtc(it, pickFtc(it.atts), 0).then(function () { done++; progress("Reading FTC files " + done + "/" + todo.length + "..."); return worker(); });
+    }
+    return Promise.all([worker(), worker(), worker(), worker()]);
   }
   function showBox(text, note) {
     var old = document.getElementById("frng-jira-box");
@@ -332,9 +490,30 @@ function jiraFetchBookmarklet(appUrl) {
     document.body.appendChild(box);
   }
   loadExtras().then(function () { return page(""); }).then(function () {
+    return ftcPhase().catch(function (e) { ftc.failed++; if (!ftc.err) ftc.err = e.message; });
+  }).then(function () {
     var head = ["Issue Type", "Issue Key", "Summary", "Priority"];
     groups.forEach(function (g) { if (g.ids.length) head.push(g.label); });
+    if (ftc.counted) head.push("# Test Cases", "# Passed", "# Failed");
+    // Comments are only added when at least one ticket has an FTC workbook, so
+    // teams that keep test cases elsewhere (e.g. Zephyr) do not get a wrong
+    // "No FTC attached" on every ticket.
+    var withComments = ftc.found > 0;
+    if (withComments) head.push("Comments");
+    items.forEach(function (it) {
+      var cells = it.cells.slice();
+      if (ftc.counted) cells.push(it.count ? it.count : "", it.count ? it.count : "", it.count ? 0 : "");
+      if (withComments) cells.push(it.count ? "" : (pickFtc(it.atts).length ? "FTC attached but could not be read" : "No FTC attached"));
+      rows.push(cells.map(q).join("\t"));
+    });
     var text = head.map(q).join("\t") + "\n" + rows.join("\n");
+    var note = "";
+    if (ftc.found) note = "Test counts filled from FTC files for " + ftc.counted + " of " + items.length + " ticket(s)" +
+      (ftc.failed ? "; " + ftc.failed + " FTC download/read problem(s), first: " + ftc.err : "") + ".";
+    else note = "No FTC .xlsx attachment found, so test counts were not filled.";
+    var vnames = Object.keys(versions).sort(function (a, b) { return versions[b].n - versions[a].n; });
+    var release = vnames.length ? { name: vnames[0], date: versions[vnames[0]].date, distinct: vnames.length } : null;
+    if (prog) { prog.textContent = note; setTimeout(function () { if (prog) prog.remove(); }, 6000); }
     var fallback = "Could not reach the app tab. Copy, then paste into the grid in Release Notes Generator.";
     if (!appWin) { showBox(text, fallback); return; }
     var origin = "*";
@@ -347,7 +526,7 @@ function jiraFetchBookmarklet(appUrl) {
       tries++;
       if (acked) { clearInterval(timer); return; }
       if (tries > 40) { clearInterval(timer); showBox(text, fallback); return; }
-      try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length }, origin); } catch (e) {}
+      try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length, note: note, release: release }, origin); } catch (e) {}
     }, 500);
   }).catch(function (e) {
     if (appWin) { try { appWin.close(); } catch (x) {} }
@@ -371,7 +550,73 @@ function onJiraMessage(ev) {
   if (ev.source) ev.source.postMessage({ type: "frng-jira-ack" }, ev.origin);
   if (window.__jiraImported === d.text) return; // retries after the first delivery
   window.__jiraImported = d.text;
-  importTsvIntoGrid(d.text, "Jira");
+  let release = null;
+  if (d.release && typeof d.release.name === "string" && d.release.name.length <= 100) {
+    release = {
+      name: d.release.name.trim(),
+      date: typeof d.release.date === "string" ? d.release.date : "",
+      distinct: Number(d.release.distinct) || 1
+    };
+  }
+  importTsvIntoGrid(d.text, "Jira", typeof d.note === "string" ? d.note : "", { jira: true, release });
+}
+
+// Puts the Jira fix version (most common one among the imported tickets) into
+// the release details. The version number is only filled when it looks like a
+// version (e.g. 118.7.31.2) and only into empty boxes; the date replaces an
+// empty box or the default "today". Filled boxes are highlighted for review.
+function applyRelease(rel) {
+  if (!rel || !rel.name) return "";
+  const looksLikeVersion = /^\d+(\.\d+){1,4}$/.test(rel.name);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(rel.date || "");
+  document.querySelectorAll("[data-site-card]").forEach(card => {
+    const v = card.querySelector('[data-field="cdVersion"]');
+    if (looksLikeVersion && v && !v.value.trim()) {
+      v.value = rel.name;
+      markAutoFilled(v.closest(".field"), v);
+    }
+    const d = card.querySelector('[data-field="releaseDate"]');
+    if (validDate && d && (!d.value || d.value === todayIso())) {
+      d.value = rel.date;
+      markAutoFilled(d.closest(".field"), d);
+    }
+  });
+  let msg = `Jira fix version "${rel.name}"${validDate ? " (" + rel.date + ")" : ""}`;
+  msg += looksLikeVersion ? " was put into the release details; please review." : " does not look like a version number, so the release version was not filled.";
+  if (rel.distinct > 1) msg += ` (${rel.distinct} different fix versions were found; used the most common.)`;
+  return msg;
+}
+
+// UPDATE mode of the Jira import: keeps everything already in the grid, adds
+// tickets that are not there yet (matched by Issue Key) and fills only blank
+// cells of existing tickets. Never overwrites a typed value.
+function mergeImportedRows(data) {
+  const keyIdx = GRID_COLUMNS.indexOf("key");
+  const cur = getGridRowsData();
+  const byKey = new Map();
+  cur.forEach((r, i) => {
+    const k = (r[keyIdx] || "").trim().toUpperCase();
+    if (k && !byKey.has(k)) byKey.set(k, i);
+  });
+  let added = 0, updated = 0, cells = 0;
+  data.forEach(rec => {
+    const k = (rec[keyIdx] || "").trim().toUpperCase();
+    if (!k) return;
+    if (byKey.has(k)) {
+      const row = cur[byKey.get(k)];
+      let changed = false;
+      rec.forEach((v, i) => {
+        if (v && !(row[i] || "").trim()) { row[i] = v; cells++; changed = true; }
+      });
+      if (changed) updated++;
+    } else {
+      cur.push(rec);
+      byKey.set(k, cur.length - 1);
+      added++;
+    }
+  });
+  setGridRowsData(cur.filter(r => r.some(c => (c || "").trim())));
+  return `Updated from Jira: ${added} new ticket(s) added, ${updated} existing ticket(s) had ${cells} blank cell(s) filled. Nothing you typed was changed.`;
 }
 
 // Rules applied to Jira-imported rows (grid column arrays, GRID_COLUMNS order).
@@ -419,10 +664,20 @@ function applyJiraTypeRules(rows) {
 }
 
 // Replaces the grid with a header-mapped table of text (same mapping as paste).
-function importTsvIntoGrid(text, sourceLabel) {
+// opts.jira = offer UPDATE mode; opts.raw = no Jira rules and no re-sorting
+// (used for files exported from this app); opts.release = fix version to apply.
+// Returns true when the grid was changed.
+function importTsvIntoGrid(text, sourceLabel, note, opts) {
+  opts = opts || {};
   const rows = parseDelimitedRows(text, "\t").map(r => r.map(cleanCell));
-  if (rows.length < 2 || !looksLikeHeader(rows[0])) return;
-  if (gridHasContent() && !confirm(`Replace the current grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?`)) return;
+  if (rows.length < 2 || !looksLikeHeader(rows[0])) return false;
+  let mode = "replace";
+  if (gridHasContent()) {
+    if (opts.jira) {
+      if (confirm(`The grid already has tickets.\n\nOK = UPDATE: keep everything in the grid, add new tickets and fill blank cells from ${sourceLabel}.\nCancel = other options`)) mode = "merge";
+      else if (!confirm(`Replace the whole grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?\nEverything typed in the grid will be lost.`)) return false;
+    } else if (!confirm(`Replace the current grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?`)) return false;
+  }
   const fieldMap = mapHeaderRow(rows[0]);
   const data = rows.slice(1).map(cells => {
     const rec = GRID_COLUMNS.map(() => "");
@@ -432,20 +687,31 @@ function importTsvIntoGrid(text, sourceLabel) {
     });
     return rec;
   });
-  applyJiraTypeRules(data);
-  // Default order for the BA: by BA SPOC, then Issue Type (A-Z, blanks last).
-  // Grid order only; the sections below are still ordered by priority.
-  const spocIdx = GRID_COLUMNS.indexOf("baSpoc");
-  const itIdx = GRID_COLUMNS.indexOf("issueType");
-  const cmp = (a, b) => {
-    if (!a !== !b) return a ? -1 : 1;
-    return a.localeCompare(b, undefined, { sensitivity: "base" });
-  };
-  data.sort((x, y) => cmp(x[spocIdx], y[spocIdx]) || cmp(x[itIdx], y[itIdx]));
-  setGridRowsData(data);
+  if (!opts.raw) applyJiraTypeRules(data);
+  let msg;
+  if (mode === "merge") {
+    msg = mergeImportedRows(data);
+  } else {
+    if (!opts.raw) {
+      // Default order for the BA: by BA SPOC, then Issue Type (A-Z, blanks last).
+      // Grid order only; the sections below are still ordered by priority.
+      const spocIdx = GRID_COLUMNS.indexOf("baSpoc");
+      const itIdx = GRID_COLUMNS.indexOf("issueType");
+      const cmp = (a, b) => {
+        if (!a !== !b) return a ? -1 : 1;
+        return a.localeCompare(b, undefined, { sensitivity: "base" });
+      };
+      data.sort((x, y) => cmp(x[spocIdx], y[spocIdx]) || cmp(x[itIdx], y[itIdx]));
+    }
+    setGridRowsData(data);
+    msg = `Imported ${data.length} ticket(s) from ${sourceLabel}. Review, then click Parse.`;
+  }
+  if (note) msg += " " + note;
+  if (opts.release) { const r = applyRelease(opts.release); if (r) msg += " " + r; }
   scheduleFormChangeHandlers();
   const st = document.getElementById("pasteStatus");
-  if (st) st.textContent = `Imported ${data.length} ticket(s) from ${sourceLabel}. Review, then click Parse.`;
+  if (st) st.textContent = msg;
+  return true;
 }
 
 function initJiraImport() {
