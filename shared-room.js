@@ -47,9 +47,10 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
   function valuesOf(tr) {
     return GRID_COLUMNS.map(function (c, i) { return (tr.children[i].textContent || "").trim(); });
   }
+  var copiedNote = false;
   function status(msg, bad) {
     if (!statusEl) return;
-    statusEl.textContent = msg;
+    statusEl.textContent = msg + (copiedNote && !bad && msg ? " · link copied, send it to your team" : "");
     statusEl.classList.toggle("is-bad", !!bad);
   }
   function shareUrl() {
@@ -359,7 +360,15 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     status("Connecting…");
     roomId = id;
     showBar(true);
+    linkBox.value = location.href;
+    copyLink();
     attach(id, true);
+  }
+  // Copies the room link; says so in the room bar (or asks to use Copy link if the browser refuses).
+  function copyLink() {
+    var txt = linkBox.value, done = function () { copiedNote = true; status("Connecting…"); setTimeout(function () { copiedNote = false; }, 8000); };
+    var old = function () { try { linkBox.select(); if (document.execCommand("copy")) done(); else status("Press Copy link to copy it."); } catch (e) { status("Press Copy link to copy it."); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, old); else old();
   }
   function leave() {
     detach(false);
@@ -378,9 +387,7 @@ var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
     if (!body || !bar || !shareBtn) return;
     shareBtn.addEventListener("click", startShare);
     $("roomCopyBtn").addEventListener("click", function () {
-      linkBox.select();
-      if (navigator.clipboard) navigator.clipboard.writeText(linkBox.value).then(function () { status("Link copied"); });
-      else document.execCommand("copy");
+      copyLink();
     });
     $("roomLeaveBtn").addEventListener("click", leave);
     $("roomDeleteBtn").addEventListener("click", deleteRoom);
