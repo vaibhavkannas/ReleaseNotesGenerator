@@ -3,10 +3,12 @@
 // Bump this whenever assets/master_template.docx changes -- without it,
 // a browser or CDN cache can keep serving a stale template indefinitely,
 // since (unlike the CSS/JS below) this file was never cache-busted before.
-const TEMPLATE_VERSION = 16;
+const TEMPLATE_VERSION = 18;
 const TEMPLATE_URL = `assets/master_template.docx?v=${TEMPLATE_VERSION}`;
 
 const SITES = ["Core", "Partner Portal", "Customer Portal"];
+const CROSS_SITE_SITE = "Partner Portal"; // the only site whose notes carry the Cross-Site row
+const CROSS_SITE_VALUES = ["Yes", "No", "Both"];
 const SITE_LABELS = {
   "Core": "Odessa Core",
   "Partner Portal": "Partner Portal",
@@ -775,8 +777,9 @@ function handleGridPaste(e) {
     rows = rows.slice(1);
   } else {
     fieldMap = {};
-    FALLBACK_FIELD_ORDER.forEach((field, i) => { fieldMap[i] = field; });
+    detectHeaderlessOrder(rows).forEach((field, i) => { fieldMap[i] = field; });
   }
+  rows = rows.filter(r => !isStruckRow(r)); // crossed-out rows are not imported
   if (rows.length === 0) return;
 
   const body = document.getElementById("pasteGridBody");
@@ -1056,6 +1059,7 @@ function isFormStateMeaningful(state) {
     if (d.releaseDateIso && d.releaseDateIso !== today) return true;
     if (d.releaseType && d.releaseType !== "Full Release") return true;
     if (d.hotfix && d.hotfix !== "No") return true;
+    if (site === CROSS_SITE_SITE && d.crossSite) return true;
     if (d.pasteText && d.pasteText.trim() && d.pasteText.trim() !== pasteDetailsPlaceholderText()) return true;
     if (d.rrp && Object.values(d.rrp).some(v => v === "Yes")) return true;
   }
@@ -1246,6 +1250,8 @@ function buildSiteDetailCards() {
     const card = node.querySelector("[data-site-card]");
     card.dataset.site = site;
     card.querySelector("[data-site-title]").textContent = `${site} — Release Details`;
+    // Cross-Site (Core) only exists in the Partner Portal release notes.
+    if (site !== CROSS_SITE_SITE) card.querySelector("[data-cross-site-field]").classList.add("hidden");
 
     // Default to today's date rather than leaving the field blank -- most
     // releases go out same-day, so this saves a click for the common case.
@@ -1344,6 +1350,7 @@ function buildChatMessageText(site) {
   lines.push(`Fx Version : ${v.fxVersion || "—"}`);
   lines.push(`Release date - ${v.releaseDateIso ? formatDateLong(v.releaseDateIso) : "—"}`);
   lines.push(`Hotfix - ${v.hotfix || "No"}`);
+  if (site === CROSS_SITE_SITE) lines.push(`Cross-Site (Core) - ${v.crossSite || "—"}`);
   lines.push(`Type - ${v.releaseType || "Full Release"}`);
 
   const yesPkgs = RRP_PACKAGES.filter(p => v.rrp[p.key] === "Yes").map(p => p.label);
@@ -1401,6 +1408,7 @@ function getSiteFormValues(site) {
     releaseDateIso: val("releaseDate"),
     releaseType: val("releaseType"),
     hotfix: val("hotfix"),
+    crossSite: val("crossSite"),
     rrp,
   };
 }
@@ -1817,6 +1825,24 @@ function escapeHtml(str) {
 // templates that predate this block simply won't have this note added,
 // rather than failing -- this is additive, not load-bearing like the
 // table/NA blocks fillSection requires.
+// The "Cross-Site (Core)*" table row and its Yes/No/Both explanation appear in
+// the Partner Portal notes only (always, there). Other sites drop both blocks.
+// A custom template without the markers is left untouched.
+function applyCrossSiteBlocks(xml, site) {
+  ["ROW", "NOTE"].forEach(part => {
+    const startTag = `<!--BLOCK:CROSSSITE:${part}_START-->`;
+    const endTag = `<!--BLOCK:CROSSSITE:${part}_END-->`;
+    const start = xml.indexOf(startTag);
+    const endIdx = xml.indexOf(endTag);
+    if (start === -1 || endIdx === -1) return;
+    const end = endIdx + endTag.length;
+    const block = xml.substring(start, end);
+    const replacement = site === CROSS_SITE_SITE ? block.split(startTag).join("").split(endTag).join("") : "";
+    xml = xml.substring(0, start) + replacement + xml.substring(end);
+  });
+  return xml;
+}
+
 function applyBizConfigRbsNote(xml, siteRows) {
   const startTag = "<!--BLOCK:BIZCONFIG:RBS_NOTE_START-->";
   const endTag = "<!--BLOCK:BIZCONFIG:RBS_NOTE_END-->";
@@ -1902,6 +1928,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
   // tickets at all (the NA block already says "No RBS Impact" by itself in
   // that case) or when an RBS ticket genuinely is present.
   xml = applyBizConfigRbsNote(xml, sections.bizconfig.filter(r => r.sites.includes(site)));
+  xml = applyCrossSiteBlocks(xml, site);
 
   const version = splitVersion(siteValues.cdVersionRaw);
   const scalarTokens = {
@@ -1914,6 +1941,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
     RELEASE_TYPE: siteValues.releaseType,
     SITE_LABEL: SITE_LABELS[site] || site,
     HOTFIX: siteValues.hotfix,
+    CROSS_SITE: CROSS_SITE_VALUES.includes(siteValues.crossSite) ? siteValues.crossSite : "",
     MIGRATION_TEXT: globalValues.migrationText || "NA",
     E2E_TEXT: globalValues.e2eText || "NA",
     APPSETTINGS_TEXT: globalValues.appSettingsText || "NA",
@@ -2283,6 +2311,7 @@ async function onGenerate() {
     if (!v.productVersion) { showError(`${site}: Product version is required.`); highlightAndFocusField(card.querySelector('[data-field="productVersion"]')); return; }
     if (!v.fxVersion) { showError(`${site}: Framework version is required.`); highlightAndFocusField(card.querySelector('[data-field="fxVersion"]')); return; }
     if (!v.releaseDateIso) { showError(`${site}: Release date is required.`); highlightAndFocusField(card.querySelector('[data-field="releaseDate"]')); return; }
+    if (site === CROSS_SITE_SITE && !CROSS_SITE_VALUES.includes(v.crossSite)) { showError(`${site}: Cross-Site (Core) is required — choose Yes, No or Both.`); highlightAndFocusField(card.querySelector('[data-field="crossSite"]')); return; }
     siteValuesMap[site] = v;
   }
 
@@ -2602,6 +2631,7 @@ function onResetAll() {
     card.querySelector('[data-field="releaseDate"]').value = todayIso();
     card.querySelector('[data-field="releaseType"]').value = "Full Release";
     card.querySelector('[data-field="hotfix"]').value = "No";
+    card.querySelector('[data-field="crossSite"]').value = "";
     RRP_PACKAGES.forEach(pkg => {
       const sel = card.querySelector(`[data-rrp="${pkg.key}"]`);
       if (sel) sel.checked = false;
@@ -2645,6 +2675,7 @@ function serializeFormState() {
     appSettingsText: document.getElementById("appSettingsText").value,
     webConfigText: document.getElementById("webConfigText").value,
     pasteGridRows: getGridRowsData(),
+    crossSiteV: 2, // drafts saved before this had Cross-Site defaulted to "Yes"; don't restore those
   };
   SITES.forEach(site => {
     const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
@@ -2676,6 +2707,7 @@ function restoreFormState(state) {
     card.querySelector('[data-field="releaseDate"]').value = d.releaseDateIso || "";
     if (d.releaseType) card.querySelector('[data-field="releaseType"]').value = d.releaseType;
     if (d.hotfix) card.querySelector('[data-field="hotfix"]').value = d.hotfix;
+    card.querySelector('[data-field="crossSite"]').value = (state.crossSiteV === 2 && d.crossSite) ? d.crossSite : "";
     RRP_PACKAGES.forEach(pkg => {
       const sel = card.querySelector(`[data-rrp="${pkg.key}"]`);
       if (sel) sel.checked = !!(d.rrp && d.rrp[pkg.key] === "Yes");

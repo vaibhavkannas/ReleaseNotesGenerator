@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=61" />
+<link rel="stylesheet" href="style.css?v=63" />
 </head>
 <body>
 <div class="app">
@@ -459,6 +459,15 @@
           <option value="Yes">Yes (Staging)</option>
         </select>
       </div>
+      <div class="field" data-cross-site-field>
+        <label>Cross-Site (Core) <span class="required-mark">*</span></label>
+        <select data-field="crossSite" required>
+          <option value="" selected>— Select —</option>
+          <option value="Yes">Yes (Core changes only)</option>
+          <option value="No">No (Portal changes only)</option>
+          <option value="Both">Both (Portal + Core changes)</option>
+        </select>
+      </div>
     </div>
     <div class="rrp-grid grid grid-3" data-rrp-grid></div>
 
@@ -477,10 +486,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=61"></script>
-<script src="app.js?v=61"></script>
-<script src="excel-grid.js?v=61"></script>
-<script src="shared-room.js?v=62"></script>
-<script src="extras.js?v=61"></script>
+<script src="parsers.js?v=63"></script>
+<script src="app.js?v=63"></script>
+<script src="excel-grid.js?v=63"></script>
+<script src="shared-room.js?v=63"></script>
+<script src="extras.js?v=63"></script>
 </body>
 </html>

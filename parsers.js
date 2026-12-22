@@ -325,7 +325,10 @@ function looksLikeHeader(cells) {
 
 function parseSitesToken(raw) {
   if (!raw) return [];
-  const tokens = raw.split(/[,\/&]|\band\b/i).map(t => t.trim().toLowerCase()).filter(Boolean);
+  const tokens = raw.split(/[,\/&;\r\n]+|\band\b/i).map(t => t.trim().toLowerCase()).filter(Boolean)
+    // "Core PP" (a multi-line cell flattened to one line): split on spaces too,
+    // but keep "Partner Portal" / "Customer Portal" whole.
+    .flatMap(t => /^(partner|customer)\s+portal$/.test(t) ? [t] : t.split(/\s+/));
   const sites = new Set();
   tokens.forEach(t => {
     const n = t.replace(/[^a-z]/g, "");
@@ -362,6 +365,29 @@ function decideSection(issueType, subType, targetSectionRaw) {
 
 const FALLBACK_FIELD_ORDER = ["issueType", "key", "summary", "assignee", "priority", "subType", "sites"];
 
+// The app's own grid column order. A headerless paste copied from the grid (or
+// from a sheet laid out like it) has Priority in column 4, not column 5.
+const GRID_PASTE_ORDER = ["issueType", "key", "summary", "priority", "targetSection", "subType", "datafix", "sites", "numTestCases", "testCasesPassed", "testCasesFailed", "comments"];
+const PRIORITY_WORDS = /^(highest|high|medium|low|lowest|critical|blocker|major|minor|trivial)$/i;
+
+// Pick the positional layout for a headerless paste by looking at which column
+// actually holds priorities: index 3 means grid order, index 4 means the
+// Jira-style fallback (which has an Assignee column before Priority).
+function detectHeaderlessOrder(rows) {
+  let grid = 0, jira = 0;
+  rows.forEach(r => {
+    if (PRIORITY_WORDS.test((r[3] || "").trim())) grid++;
+    if (PRIORITY_WORDS.test((r[4] || "").trim())) jira++;
+  });
+  return grid > jira ? GRID_PASTE_ORDER : FALLBACK_FIELD_ORDER;
+}
+
+// A row Excel shows struck through (copied as ~~text~~) is one the user has
+// crossed out of the release; it must not be imported.
+function isStruckRow(cells) {
+  return cells.some(c => /^~~.*~~$/.test((c || "").trim()));
+}
+
 function parseTicketPaste(text) {
   const rows = parseTableText(text).filter(r => !r.every(c => c === ""));
   if (rows.length === 0) return [];
@@ -372,10 +398,12 @@ function parseTicketPaste(text) {
     headerMap = mapHeaderRow(rows[0]);
     dataRows = rows.slice(1);
   }
+  const positionalOrder = headerMap ? null : detectHeaderlessOrder(dataRows);
 
   const results = [];
   dataRows.forEach(cells => {
     if (cells.every(c => c === "")) return;
+    if (isStruckRow(cells)) return;
     let rec = {};
     if (headerMap) {
       cells.forEach((cell, i) => {
@@ -384,7 +412,7 @@ function parseTicketPaste(text) {
       });
     } else {
       // best-effort fixed order fallback: Issue Type, Key, Summary, Assignee, Priority, Type, Sites
-      FALLBACK_FIELD_ORDER.forEach((field, i) => { if (cells[i] !== undefined) rec[field] = cells[i]; });
+      positionalOrder.forEach((field, i) => { if (cells[i] !== undefined) rec[field] = cells[i]; });
     }
     if (!rec.key && !rec.summary) return; // skip junk rows
 
@@ -411,7 +439,7 @@ function parseTicketPaste(text) {
 if (typeof module !== "undefined") {
   module.exports = {
     parseDateFlexible, parsePackagesText, parseReleaseParagraph,
-    parseTicketPaste, decideSection, parseSitesToken, FALLBACK_FIELD_ORDER,
+    parseTicketPaste, decideSection, parseSitesToken, FALLBACK_FIELD_ORDER, GRID_PASTE_ORDER, detectHeaderlessOrder, isStruckRow,
     parseDelimitedRows, parseTableText, cleanCell, mapHeaderRow, looksLikeHeader,
   };
 }
