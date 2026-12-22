@@ -445,7 +445,7 @@
     var sub = document.querySelector(".app-header .subtitle");
     if (sub) {
       if (!sub.dataset.orig) sub.dataset.orig = sub.textContent;
-      sub.textContent = isGuest ? "Shared sheet: add your tickets" : sub.dataset.orig;
+      sub.textContent = isGuest ? "Shared sheet: fill in your ticket details" : sub.dataset.orig;
     }
     if (!isGuest) document.title = "FOCUS Release Notes Generator";
   }

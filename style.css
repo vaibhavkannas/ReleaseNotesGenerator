@@ -1235,3 +1235,17 @@ body.room-guest.guest-blocked #guestBar { display: none !important; }
 .btn-danger:hover { background: #a93226; }
 .ask-title { display: block; font-size: 16px; margin-bottom: 8px; color: #123b57; }
 .ask-list { margin: 0 0 14px; padding-left: 20px; color: #3b5a70; font-size: 13.5px; line-height: 1.55; }
+
+.guest-card { padding: 10px 14px; }
+.guest-head { gap: 12px; }
+.guest-head h2 { font-size: 17px; }
+.guest-head .guest-chips { margin: 0; }
+.guest-head .guest-chips:empty::before { content: ""; }
+.guest-head .room-count { margin-left: auto; }
+.guest-head .room-status { margin-left: 0; }
+body.room-guest #ticketZone .paste-zone-label { display: none; }
+body.room-guest #ticketZone { margin-top: 0; }
+body.room-guest #addGridRowBtn,
+body.room-guest .xl-bar [data-act="insert"],
+body.room-guest .xl-bar [data-act="delete"],
+body.room-guest .excel-row-remove { display: none !important; }

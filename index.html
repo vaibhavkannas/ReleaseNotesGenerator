@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=69" />
+<link rel="stylesheet" href="style.css?v=70" />
 </head>
 <body>
 <div class="app">
@@ -126,24 +126,13 @@
 
       <div id="guestBar" class="guest-card" hidden>
         <div class="guest-head">
-          <h2>Add your tickets</h2>
-          <span id="guestStatus" class="room-status"></span>
-        </div>
-        <div id="guestRelease" class="guest-chips" aria-label="Release"></div>
-        <ul class="guest-steps">
-          <li>Add a row for each of your tickets, or paste rows copied from Excel.</li>
-          <li>Fill in the details. Everything saves automatically for everyone.</li>
-          <li>The release owner collects the tickets from this sheet. You can close the page when you are done.</li>
-        </ul>
-        <div class="guest-row">
-          <label class="guest-name">Your name
-            <input type="text" id="guestName" maxlength="40" placeholder="e.g. Priya" autocomplete="name">
-          </label>
-          <span class="guest-name-note">Added as BA SPOC on the tickets you add.</span>
+          <h2>Fill in your ticket details</h2>
+          <div id="guestRelease" class="guest-chips" aria-label="Release"></div>
           <span id="guestCount" class="room-count"></span>
+          <span id="guestStatus" class="room-status"></span>
           <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
         </div>
-        <div id="guestPeople" class="room-people" aria-label="People in this sheet"></div>
+        <div id="guestPeople" class="room-people" hidden></div>
       </div>
 
       <div id="guestState" class="guest-state" hidden>
@@ -540,10 +529,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=69"></script>
-<script src="app.js?v=69"></script>
-<script src="excel-grid.js?v=69"></script>
-<script src="shared-room.js?v=69"></script>
-<script src="extras.js?v=69"></script>
+<script src="parsers.js?v=70"></script>
+<script src="app.js?v=70"></script>
+<script src="excel-grid.js?v=70"></script>
+<script src="shared-room.js?v=70"></script>
+<script src="extras.js?v=70"></script>
 </body>
 </html>
