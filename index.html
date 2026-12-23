@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=73" />
+<link rel="stylesheet" href="style.css?v=74" />
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
         <div class="brand-mark">FN</div>
         <div>
           <h1>FOCUS Release Notes Generator</h1>
-          <p class="subtitle">Paste what you already have — get release notes docx files back.</p>
+          <p class="subtitle">Add your release details and tickets — get release notes docx files back.</p>
         </div>
       </div>
       <div class="template-status">
@@ -78,11 +78,10 @@
 
     <!-- Ticket paste importer -->
     <section class="card" id="ticketsCard">
-      <h2><span class="step-num">3</span>Tickets — paste from Excel</h2>
+      <h2><span class="step-num">3</span>Tickets</h2>
       <p class="hint">
-        Click any cell and paste your rows — copying straight out of Excel or Google Sheets works as-is,
-        header row and all (we'll ignore it if you include one). The grid grows to fit what you paste, and
-        we'll automatically sort tickets into the right section below, ordered by priority.
+        Type in the grid, import from Jira, or paste rows from Excel or Google Sheets (a header row is fine, we ignore it).
+        The grid grows as you add rows, and tickets are sorted into the right section below, ordered by priority.
       </p>
       <details class="jira-import" id="jiraImport">
         <summary>Import tickets from Jira</summary>
@@ -149,7 +148,7 @@
       </div>
 
       <div class="paste-zone" id="ticketZone">
-        <div class="paste-zone-label"><span class="pin" id="zonePin">PASTE HERE</span> <span id="zoneLabel">Excel rows</span></div>
+        <div class="paste-zone-label"><span class="pin" id="zonePin">TICKETS</span> <span id="zoneLabel">Type here, or paste rows from Excel</span></div>
         <div class="paste-actions grid-toolbar" style="margin-top:0; margin-bottom:10px;">
           <button type="button" id="addGridRowBtn" class="btn btn-secondary btn-sm">+ Add row</button>
           <button type="button" id="missingReportBtn" class="btn btn-secondary btn-sm" title="List what is still blank, grouped by BA SPOC, ready to send">📝 Missing details</button>
@@ -536,10 +535,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=73"></script>
-<script src="app.js?v=73"></script>
-<script src="excel-grid.js?v=73"></script>
-<script src="shared-room.js?v=73"></script>
-<script src="extras.js?v=73"></script>
+<script src="parsers.js?v=74"></script>
+<script src="app.js?v=74"></script>
+<script src="excel-grid.js?v=74"></script>
+<script src="shared-room.js?v=74"></script>
+<script src="extras.js?v=74"></script>
 </body>
 </html>

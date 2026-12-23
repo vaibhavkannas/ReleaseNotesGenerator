@@ -435,8 +435,8 @@
   function setZone(on) {
     var pin = $("zonePin"), lab = $("zoneLabel");
     document.body.classList.toggle("room-live", !!on);
-    if (pin) pin.textContent = on ? "LIVE" : "PASTE HERE";
-    if (lab) lab.textContent = on ? (isGuest ? "Tickets" : "Shared ticket grid · you can still paste rows from Excel") : "Excel rows";
+    if (pin) pin.textContent = on ? "LIVE" : "TICKETS";
+    if (lab) lab.textContent = on ? (isGuest ? "Tickets" : "Shared ticket grid · you can still paste rows from Excel") : "Type here, or paste rows from Excel";
   }
   function setGuest(on) {
     isGuest = !!on;
