@@ -1010,6 +1010,19 @@ document.addEventListener("DOMContentLoaded", () => {
   content.addEventListener("change", scheduleFormChangeHandlers);
   content.addEventListener("click", scheduleFormChangeHandlers);
   const sideRail = document.getElementById("sideRail");
+  // Status messages float as a flash and fade out on their own.
+  const flashEl = document.getElementById("statusMsg");
+  let flashTimer = null, flashKey = "";
+  new MutationObserver(() => {
+    const text = flashEl.textContent.trim();
+    const key = text + "|" + flashEl.className.replace(/\s*toast-show/, "");
+    if (!text) { clearTimeout(flashTimer); flashTimer = null; flashKey = ""; flashEl.classList.remove("toast-show"); return; }
+    if (key === flashKey) { if (flashTimer && !flashEl.classList.contains("toast-show")) flashEl.classList.add("toast-show"); return; }
+    flashKey = key;
+    clearTimeout(flashTimer);
+    flashEl.classList.add("toast-show");
+    flashTimer = setTimeout(() => { flashTimer = null; flashEl.classList.remove("toast-show"); }, flashEl.classList.contains("error") ? 9000 : 6000);
+  }).observe(flashEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   sideRail.addEventListener("input", scheduleFormChangeHandlers);
   sideRail.addEventListener("change", scheduleFormChangeHandlers);
 
