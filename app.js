@@ -361,7 +361,7 @@ function jiraFetchBookmarklet(appUrl) {
   var SKIP_SHEET = /defect|bug|summary|cover|instruction|legend|history|revision|change log|read ?me/i;
   function pickFtc(atts) {
     var x = atts.filter(function (a) { return /\.xls[xm]$/i.test(a.filename || ""); });
-    var named = x.filter(function (a) { return /ftc|test|evidence|\btc\b|scenario/i.test(a.filename || ""); });
+    var named = x.filter(function (a) { return /ftc|(^|[^a-z])test|evidence|\btc\b|scenario/i.test(a.filename || ""); });
     var list = named.length ? named : (x.length === 1 ? x : []);
     list.sort(function (a, b) { return String(b.created || "").localeCompare(String(a.created || "")); });
     return list.slice(0, 3);
@@ -424,7 +424,12 @@ function jiraFetchBookmarklet(appUrl) {
     }
     return out;
   }
-  function countSheet(rows) {
+  // A workbook can hold the test cases on one sheet and raw evidence (GL rows,
+  // query results) on others. When a sheet is clearly the test case list, only
+  // that sheet is counted, and its "Name"/"Title" column can serve as the id.
+  var TEST_SHEET = /test[\s_-]*(case|scenario|plan|script)s?|^ftcs?\b|\bftc\b|^scenarios?$|^tcs?$/i;
+  var NAME_RE = /^(name|title|test name|test case|test scenario|scenario name)$/;
+  function countSheet(rows, loose) {
     var hRow = -1, hCol = -1, h, n = Math.min(rows.length, 25);
     for (h = 0; h < n && hRow < 0; h++) {
       var cells = rows[h], filled = 0;
@@ -433,6 +438,7 @@ function jiraFetchBookmarklet(appUrl) {
       var col = -1;
       cells.forEach(function (c, i) { if (col < 0 && ID_RE.test(norm(c))) col = i; });
       if (col < 0) cells.forEach(function (c, i) { if (col < 0 && DESC_RE.test(norm(c))) col = i; });
+      if (col < 0 && loose) cells.forEach(function (c, i) { if (col < 0 && NAME_RE.test(norm(c))) col = i; });
       if (col >= 0) { hRow = h; hCol = col; }
     }
     if (hRow < 0) return 0;
@@ -458,12 +464,17 @@ function jiraFetchBookmarklet(appUrl) {
         var sis = xml(r[2]).getElementsByTagName("si");
         for (i = 0; i < sis.length; i++) { var ts = sis[i].getElementsByTagName("t"), s = ""; for (j = 0; j < ts.length; j++) s += ts[j].textContent; shared.push(s); }
       }
-      var sheets = xml(r[0]).getElementsByTagName("sheet"), jobs = [];
+      var sheets = xml(r[0]).getElementsByTagName("sheet"), jobs = [], list = [];
       for (i = 0; i < sheets.length; i++) {
         var nm = sheets[i].getAttribute("name") || "", tg = rel[sheets[i].getAttribute("r:id")];
         if (!tg || SKIP_SHEET.test(nm)) continue;
-        jobs.push(zipRead(buf, ents, tg.charAt(0) === "/" ? tg.slice(1) : "xl/" + tg).then(function (t) { return t ? countSheet(sheetRows(xml(t), shared)) : 0; }));
+        list.push({ nm: nm, tg: tg });
       }
+      var only = list.filter(function (s) { return TEST_SHEET.test(s.nm.trim()); });
+      var useOnly = only.length > 0;
+      (useOnly ? only : list).forEach(function (s) {
+        jobs.push(zipRead(buf, ents, s.tg.charAt(0) === "/" ? s.tg.slice(1) : "xl/" + s.tg).then(function (t) { return t ? countSheet(sheetRows(xml(t), shared), useOnly) : 0; }));
+      });
       return Promise.all(jobs).then(function (a) { return a.reduce(function (x, y) { return x + y; }, 0); });
     });
   }

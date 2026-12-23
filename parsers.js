@@ -5,53 +5,66 @@
 
 const MONTHS = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
+// Reads the date formats people actually type or paste. Slash/dash/dot numeric
+// dates are read as US month/day/year (this is a US program, and Jira shows
+// 12/22/2026); when the first number is above 12 it must be the day, so
+// 22/12/2026 still works. Returns "yyyy-mm-dd" or null.
 function parseDateFlexible(raw) {
   if (!raw) return null;
-  let s = raw.trim().toLowerCase();
-  s = s.replace(/(\d+)(st|nd|rd|th)/g, "$1"); // strip ordinals
-  s = s.replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+  let s = String(raw).toLowerCase();
+  s = s.replace(/\([^)]*\)/g, " ");                                   // (EST), (Tuesday)
+  s = s.replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)[a-z]*\b\.?/g, " "); // weekday names
+  s = s.replace(/(\d)t\d{1,2}:\d{2}[^ ]*/g, "$1");                      // ISO "T22:00:00Z"
+  s = s.replace(/\b\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(am|pm)?\b/g, " ");   // times, ISO "T10:00:00"
+  s = s.replace(/\b(utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|z)\b/g, " ");
+  s = s.replace(/(\d+)(st|nd|rd|th)\b/g, "$1");                          // ordinals
+  s = s.replace(/\bof\b/g, " ").replace(/,/g, " ").replace(/\s+/g, " ").trim();
 
-  // yyyy-mm-dd
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  let m;
+  // yyyy-mm-dd, yyyy/mm/dd, yyyy.mm.dd
+  m = s.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/);
   if (m) return isoFrom(+m[1], +m[2], +m[3]);
 
-  // dd month yyyy  (e.g. "5 aug 2026", "7 august 2026")
-  m = s.match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/);
+  // mm/dd/yyyy (US), also with - or . ; dd/mm/yyyy when the first number is above 12
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+  if (m) {
+    let mo = +m[1], d = +m[2];
+    if (mo > 12 && d <= 12) { const t = mo; mo = d; d = t; }
+    return isoFrom(fullYear(m[3]), mo, d);
+  }
+
+  // text months, any separator: "22 dec 2026", "dec 22 2026", "22-dec-2026", "december 22, 2026"
+  s = s.replace(/[.\/\-]/g, " ").replace(/\s+/g, " ").trim();
+  m = s.match(/^(\d{1,2}) ([a-z]+) (\d{2}|\d{4})$/);
   if (m) {
     const mo = monthIndex(m[2]);
-    if (mo !== -1) return isoFrom(+m[3], mo + 1, +m[1]);
+    if (mo !== -1) return isoFrom(fullYear(m[3]), mo + 1, +m[1]);
   }
-
-  // month dd yyyy (e.g. "august 5 2026")
-  m = s.match(/^([a-z]+)\s+(\d{1,2})\s+(\d{4})$/);
+  m = s.match(/^([a-z]+) (\d{1,2}) (\d{2}|\d{4})$/);
   if (m) {
     const mo = monthIndex(m[1]);
-    if (mo !== -1) return isoFrom(+m[3], mo + 1, +m[2]);
+    if (mo !== -1) return isoFrom(fullYear(m[3]), mo + 1, +m[2]);
   }
-
-  // dd/mm/yyyy or mm/dd/yyyy - assume dd/mm/yyyy (India context), fallback mm/dd
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) {
-    let d = +m[1], mo = +m[2], y = +m[3];
-    if (mo > 12) { const t = d; d = mo; mo = t; }
-    return isoFrom(y, mo, d);
-  }
-
   return null;
 }
 
+function fullYear(y) { return y.length === 2 ? 2000 + (+y) : +y; }
+
 function monthIndex(name) {
   name = name.toLowerCase();
+  if (name === "sept") return 8;
+  if (name.length < 3) return -1;
   for (let i = 0; i < MONTHS.length; i++) {
-    if (MONTHS[i].startsWith(name) || name.startsWith(MONTHS[i].slice(0, 3))) return i;
+    if (MONTHS[i].startsWith(name)) return i;
   }
   return -1;
 }
 
+// Builds "yyyy-mm-dd", or null when the day/month/year can't be a real date.
 function isoFrom(y, mo, d) {
-  const mm = String(mo).padStart(2, "0");
-  const dd = String(d).padStart(2, "0");
-  return `${y}-${mm}-${dd}`;
+  if (!(y >= 2000 && y <= 2100) || !(mo >= 1 && mo <= 12) || !(d >= 1)) return null;
+  if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
 const PACKAGE_SYNONYMS = {
