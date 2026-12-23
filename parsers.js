@@ -408,7 +408,7 @@ function decideSection(issueType, subType, targetSectionRaw) {
   const st = (subType || "").toLowerCase();
   if (it.includes("bug")) return "cdd";
   if (it.includes("requirement")) return "req";
-  if (/rbs|ebc|portfolio config|user config/.test(st)) return "bizconfig";
+  if (/rbs|ebc|portfolio config|user config|config approach|schema/.test(st)) return "bizconfig";
   if (it.includes("task") || it === "") return "tasks";
   return "tasks";
 }
