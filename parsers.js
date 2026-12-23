@@ -383,7 +383,8 @@ function parseSitesToken(raw) {
   tokens.forEach(t => {
     const n = t.replace(/[^a-z]/g, "");
     if (!n) return;
-    if (n === "pp" || n.startsWith("partner")) sites.add("Partner Portal");
+    if (n === "all" || n === "allsites" || n === "allthree") { sites.add("Core"); sites.add("Partner Portal"); sites.add("Customer Portal"); }
+    else if (n === "pp" || n.startsWith("partner")) sites.add("Partner Portal");
     else if (n === "cp" || n.startsWith("customer")) sites.add("Customer Portal");
     else if (n.length >= 3 && n.startsWith("cor")) sites.add("Core"); // tolerate truncation, e.g. "Cor"
     else if (n === "core") sites.add("Core");
