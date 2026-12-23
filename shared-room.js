@@ -681,6 +681,9 @@
     if (!my || !/^[A-Za-z0-9]{20,64}$/.test(my.id || "") || Date.now() - (my.t || 0) > MAX_AGE) { if (raw) lsDel(LS_MY); return; }
     var box = $("roomResume");
     if (!box) return;
+    // Opened from a Jira tab by the bookmark: fresh tickets are on the way, so
+    // do not offer to reconnect (the live sheet keeps running in its own tab).
+    try { if (/\.atlassian\.net$/.test(new URL(document.referrer).hostname)) return; } catch (e) {}
     $("roomResumeInfo").textContent = "Started " + new Date(my.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + ". Reconnecting loads the tickets your team added.";
     box.hidden = false;
     $("roomResumeBtn").onclick = function () {

@@ -655,6 +655,17 @@ function jiraSetupState(done) {
   if (setup) setup.hidden = !!done;
   if (ready) ready.hidden = !done;
 }
+// True when this tab was opened from a Jira tab by the bookmark (and is not a
+// shared-sheet link). Such a tab is about to be filled with fresh tickets, so
+// the "Restore draft" and "Reconnect shared sheet" prompts would only get in
+// the way. Nothing is deleted: the saved draft stays until the import
+// replaces it, and a live shared sheet keeps running in its own tab.
+function openedFromJira() {
+  let fromJira = false;
+  try { fromJira = /\.atlassian\.net$/.test(new URL(document.referrer).hostname); } catch (e) {}
+  return fromJira && !/room=/.test(location.hash);
+}
+
 function showJiraWait(msg) {
   let el = document.getElementById("jiraWait");
   if (!el) { el = document.createElement("div"); el.id = "jiraWait"; el.className = "jira-wait"; el.setAttribute("role", "status"); document.body.appendChild(el); }
@@ -979,9 +990,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Opened from a Jira tab by the bookmark: tickets are still being fetched there.
   // Keep the Jira panel folded and show a clear "waiting" flash until they arrive.
   (function () {
-    let fromJira = false;
-    try { fromJira = /\.atlassian\.net$/.test(new URL(document.referrer).hostname); } catch (e) {}
-    if (!fromJira || /room=/.test(location.hash)) return;
+    if (!openedFromJira()) return;
     const d = document.getElementById("jiraImport");
     if (d) d.open = false;
     showJiraWait("⏳ Getting your tickets from Jira… this page fills in by itself. Keep it open.");
@@ -1097,7 +1106,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let parsedSaved = null;
     try { parsedSaved = JSON.parse(saved); } catch (e) { /* malformed, treat as nothing to restore */ }
     if (parsedSaved && isFormStateMeaningful(parsedSaved)) {
-      showRestoreBanner(saved);
+      if (!openedFromJira()) showRestoreBanner(saved);
     } else {
       Store.remove(AUTOSAVE_KEY);
     }
