@@ -361,7 +361,7 @@ function jiraFetchBookmarklet(appUrl) {
   var SKIP_SHEET = /defect|bug|summary|cover|instruction|legend|history|revision|change log|read ?me/i;
   function pickFtc(atts) {
     var x = atts.filter(function (a) { return /\.xls[xm]$/i.test(a.filename || ""); });
-    var named = x.filter(function (a) { return /ftc|functional test|test[\s_-]*(case|scenario|plan|script)|\btc\b|scenario/i.test(a.filename || ""); });
+    var named = x.filter(function (a) { return /ftc|test|evidence|\btc\b|scenario/i.test(a.filename || ""); });
     var list = named.length ? named : (x.length === 1 ? x : []);
     list.sort(function (a, b) { return String(b.created || "").localeCompare(String(a.created || "")); });
     return list.slice(0, 3);
