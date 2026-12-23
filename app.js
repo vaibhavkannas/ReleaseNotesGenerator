@@ -1013,17 +1013,6 @@ document.addEventListener("DOMContentLoaded", () => {
   sideRail.addEventListener("input", scheduleFormChangeHandlers);
   sideRail.addEventListener("change", scheduleFormChangeHandlers);
 
-  // Keep the side column inside the visible screen so Generate is always reachable.
-  const fitSideRail = () => {
-    const lay = document.querySelector(".layout");
-    if (!lay) return;
-    if (window.innerWidth < 1100) { sideRail.style.maxHeight = ""; return; }
-    const top = Math.max(16, lay.getBoundingClientRect().top);
-    sideRail.style.maxHeight = Math.max(260, window.innerHeight - top - 16) + "px";
-  };
-  window.addEventListener("scroll", fitSideRail, { passive: true });
-  window.addEventListener("resize", fitSideRail);
-  fitSideRail();
 
   // Instant feedback on the TSR checkbox itself (show/hide the totals
   // preview immediately) rather than waiting on the 200ms debounce that
@@ -3055,7 +3044,7 @@ function renderSummary() {
         <div class="summary-site-name">${escapeHtml(site)}</div>
         <div class="summary-meta">${escapeHtml(v.cdVersionRaw || "no version yet")} &middot; ${escapeHtml(v.releaseDateIso || "no date yet")} &middot; ${escapeHtml(v.releaseType || "")} &middot; Hotfix ${escapeHtml(v.hotfix || "No")}</div>
         <div class="summary-counts">${counts.bizconfig} Business Config &middot; ${counts.req} Requirements &middot; ${counts.tasks} Tasks &middot; ${counts.cdd} Defects
-          ${total === 0 ? '<span class="summary-empty-note">— no tickets, sections will read NA / No RBS Impact</span>' : ""}
+          ${total === 0 ? '<span class="summary-empty-note">— no tickets</span>' : ""}
         </div>
       </div>`;
   });
