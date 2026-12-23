@@ -329,6 +329,7 @@ function jiraFetchBookmarklet(appUrl) {
           });
           items.push({ cells: cells, atts: Array.isArray(f.attachment) ? f.attachment : [], count: 0 });
         });
+        progress("Got " + items.length + " ticket" + (items.length === 1 ? "" : "s") + " from Jira...");
         if (d.nextPageToken && !d.isLast && (d.issues || []).length) return page(d.nextPageToken);
       });
   }
@@ -338,13 +339,21 @@ function jiraFetchBookmarklet(appUrl) {
   // (no library) and counts the case rows. Passed = total, Failed = 0.
   var ftc = { found: 0, counted: 0, failed: 0, err: "" };
   var prog = null;
-  function progress(msg) {
+  function progress(msg, done, total) {
     if (!prog) {
       prog = document.createElement("div");
       prog.style.cssText = "position:fixed;top:20px;right:20px;z-index:2147483647;background:#0052cc;color:#fff;border-radius:6px;padding:10px 14px;font:14px Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)";
       document.body.appendChild(prog);
     }
     prog.textContent = msg;
+    tell(msg, done, total);
+  }
+  // Tell the app tab how far we are, so it can show progress while it waits.
+  function tell(msg, done, total) {
+    if (!appWin) return;
+    var o = "*";
+    try { o = new URL(appUrl).origin; if (o === "null") o = "*"; } catch (e) { o = "*"; }
+    try { appWin.postMessage({ type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0 }, o); } catch (e) {}
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
   var ID_RE = /^(sl no|sr no|s no|serial no|serial number|scenario|scenario (no|id|number)|test (case|scenario)|test (case|scenario) (no|id|number)|tc|tc (no|id|number)|case (no|id|number))$/;
@@ -477,13 +486,13 @@ function jiraFetchBookmarklet(appUrl) {
     ftc.found = todo.length;
     if (!todo.length) return Promise.resolve();
     var next = 0, done = 0;
-    progress("Reading FTC files 0/" + todo.length + "...");
+    progress("Reading test case files 0/" + todo.length + "...", 0, todo.length);
     function worker() {
       if (next >= todo.length) return Promise.resolve();
       var it = todo[next++];
-      return tryFtc(it, pickFtc(it.atts), 0).then(function () { done++; progress("Reading FTC files " + done + "/" + todo.length + "..."); return worker(); });
+      return tryFtc(it, pickFtc(it.atts), 0).then(function () { done++; progress("Reading test case files " + done + "/" + todo.length + "...", done, todo.length); return worker(); });
     }
-    return Promise.all([worker(), worker(), worker(), worker()]);
+    return Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), worker(), worker()]);
   }
   function showBox(text, note) {
     var old = document.getElementById("frng-jira-box");
@@ -508,6 +517,7 @@ function jiraFetchBookmarklet(appUrl) {
     btns[1].onclick = function () { box.remove(); };
     document.body.appendChild(box);
   }
+  progress("Connecting to Jira...");
   loadExtras().then(function () { return page(""); }).then(function () {
     return ftcPhase().catch(function (e) { ftc.failed++; if (!ftc.err) ftc.err = e.message; });
   }).then(function () {
@@ -546,6 +556,7 @@ function jiraFetchBookmarklet(appUrl) {
       if (prog) { prog.style.background = "#1d6f42"; var p2 = prog; setTimeout(function () { p2.remove(); }, 12000); }
       try { appWin.focus(); } catch (e) {}
     });
+    progress("Sending " + rows.length + " tickets to Release Notes Generator...", rows.length, rows.length);
     var timer = setInterval(function () {
       tries++;
       if (acked) { clearInterval(timer); return; }
@@ -569,6 +580,17 @@ function getJiraBookmarkletCode() {
 // from *.atlassian.net, and only when the message has the expected shape.
 function onJiraMessage(ev) {
   const d = ev.data;
+  if (d && d.type === "frng-jira-progress" && typeof d.msg === "string") {
+    let h = "";
+    try { h = new URL(ev.origin).hostname; } catch (e) { return; }
+    if (!/\.atlassian\.net$/.test(h)) return;
+    const total = Number(d.total) || 0, done = Math.min(Number(d.done) || 0, total);
+    const bar = total ? " " + "▰".repeat(Math.round(done / total * 10)) + "▱".repeat(10 - Math.round(done / total * 10)) : "";
+    showJiraWait("⏳ " + d.msg.slice(0, 120) + bar);
+    clearTimeout(window.__jiraWaitTimer);
+    window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
+    return;
+  }
   if (!d || d.type !== "frng-jira-tickets" || typeof d.text !== "string") return;
   let host = "";
   try { host = new URL(ev.origin).hostname; } catch (e) { return; }
