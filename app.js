@@ -373,6 +373,11 @@ function jiraFetchBookmarklet(appUrl) {
     try { o = new URL(appUrl).origin; if (o === "null") o = "*"; } catch (e) { o = "*"; }
     try { appWin.postMessage(lastTell, o); } catch (e) {}
   }
+  // The app tab says when it is ready (and keeps saying it until progress shows),
+  // so the newest progress reaches it at once instead of at the next timer tick.
+  window.addEventListener("message", function (ev) {
+    if (ev.data && ev.data.type === "frng-app-ready" && !tellStop) sendTell();
+  });
   function tell(msg, done, total, fail) {
     if (!appWin || tellStop) return;
     lastTell = { type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail };
@@ -1042,12 +1047,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const d = document.getElementById("jiraImport");
     if (d) d.open = false;
     showJiraWait("⏳ Getting your tickets from Jira… this page fills in by itself. Keep it open.");
-    // A bookmark saved before progress was added never reports it. Say so, so the
-    // person knows to add the bookmark again instead of wondering.
+    // Tell the Jira tab this page is ready for progress. Repeat until some arrives.
+    let pings = 0;
+    const ping = setInterval(() => {
+      pings++;
+      if (window.__jiraProgressSeen || window.__jiraImported || pings > 40) { clearInterval(ping); return; }
+      try { if (window.opener) window.opener.postMessage({ type: "frng-app-ready" }, "*"); } catch (e) {}
+    }, 500);
+    // A bookmark saved before progress was added never reports it. Say so late and
+    // gently, so the person knows what to do if nothing arrives.
     setTimeout(() => {
       if (window.__jiraProgressSeen || window.__jiraImported) return;
-      showJiraWait("⏳ Still getting your tickets from Jira. No progress is coming from the Jira tab, so your bookmark is probably an old copy. After this import, drag the button in the Jira panel to your bookmarks bar again.");
-    }, 6000);
+      showJiraWait("⏳ Still getting your tickets from Jira. The Jira tab is not reporting progress" + (window.opener ? "" : " (this tab lost its link to it)") + ". Keep this page open: the tickets still arrive when ready. If they do not, drag the button in the Jira panel to your bookmarks bar again and retry.");
+    }, 20000);
     window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
   })();
   const detailCards = document.getElementById("siteDetailCards");
