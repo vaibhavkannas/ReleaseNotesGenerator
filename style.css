@@ -1274,7 +1274,7 @@ body.room-guest .excel-row-remove { display: none !important; }
 /* ===== Side column: draft, share, generate ===== */
 .layout { max-width: 1520px; margin: 24px auto 60px; padding: 0 24px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
 .layout > .content { max-width: none; margin: 0; padding: 0; }
-.side-rail { height: 100%; overflow: visible; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; padding: 2px; }
+.side-rail { height: 100%; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; padding: 2px; }
 .side-top { display: flex; flex-direction: column; gap: 12px; }
 .side-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .side-title { font-size: 11px; color: #6b7785; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
@@ -1342,3 +1342,14 @@ body.room-guest .layout { display: block; max-width: 1500px; }
 .generate-card .status-msg.ok.toast-show { background: #1f7a45; }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 body:not(.room-guest) .side-rail { padding: 2px; }
+
+/* Compact rail: Generate flows right under Share, nothing overlaps */
+.side-rail::-webkit-scrollbar { display: none; }
+.side-rail .generate-card { position: static !important; box-shadow: var(--shadow) !important; flex: none; }
+.side-card { padding: 10px 12px; gap: 6px; }
+.side-row { padding: 7px 4px; }
+.side-card .room-card { padding: 8px; }
+.side-card .room-card-head { gap: 6px; flex-wrap: wrap; }
+.side-card .room-count { display: none; }
+.side-card .room-status { font-size: 12px; flex-basis: 100%; }
+.side-card .room-people { margin: 4px 0; }
