@@ -663,6 +663,7 @@
   function leave() {
     if (isOwner) return;
     var url = shareUrl();
+    try { pushChanges(); } catch (e) {} // send the last edit before detaching
     stopSync(true);
     showBar(false);
     guestState("left", "You left the shared sheet",

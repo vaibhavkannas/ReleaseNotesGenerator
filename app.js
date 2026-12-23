@@ -43,6 +43,8 @@ const SECTION_DEFAULT_ISSUE_TYPE = { bizconfig: "Task", req: "Requirement", task
 // Rule: within any section that has a Priority field, tickets must always be
 // ordered Critical > Highest > High > Medium > Low (Lowest sinks below Low;
 // anything unrecognized or blank sinks to the very end).
+// Other Jira priority schemes, mapped to the five levels this app has.
+const PRIORITY_ALIASES = { blocker: "Critical", major: "High", minor: "Low", trivial: "Lowest" };
 const PRIORITY_RANK = { critical: 0, highest: 1, high: 2, medium: 3, low: 4, lowest: 5 };
 function priorityRank(value) {
   const key = (value || "").trim().toLowerCase();
@@ -87,16 +89,20 @@ const Store = (function () {
   }
   return {
     get(key) {
+      // A value that did not fit in storage lives in memory and is newer than any stored copy.
+      if (Object.prototype.hasOwnProperty.call(memory, key)) return memory[key];
       if (useLocal) { try { return window.localStorage.getItem(key); } catch (e) { /* fall through */ } }
-      return memory[key] || null;
+      return null;
     },
     set(key, value) {
-      if (useLocal) { try { window.localStorage.setItem(key, value); return; } catch (e) { /* fall through */ } }
+      if (useLocal) {
+        try { window.localStorage.setItem(key, value); delete memory[key]; return; } catch (e) { /* storage full: keep it in memory */ }
+      }
       memory[key] = value;
     },
     remove(key) {
-      if (useLocal) { try { window.localStorage.removeItem(key); return; } catch (e) { /* fall through */ } }
       delete memory[key];
+      if (useLocal) { try { window.localStorage.removeItem(key); } catch (e) { /* ignore */ } }
     },
   };
 })();
@@ -213,7 +219,8 @@ function getGridText() {
   const lines = [GRID_HEADER_ROW.join("\t")];
   getGridRowsData().forEach(cells => {
     if (cells.every(c => c === "")) return;
-    lines.push(cells.map(c => c.replace(/[\t\r\n]+/g, " ")).join("\t"));
+    // A cell holding a double quote is quoted (quotes doubled) so the parser keeps its text as typed.
+    lines.push(cells.map(c => { const v = c.replace(/[\t\r\n]+/g, " "); return v.includes('"') ? '"' + v.replace(/"/g, '""') + '"' : v; }).join("\t"));
   });
   return lines.join("\n");
 }
@@ -250,9 +257,10 @@ function jiraFetchBookmarklet(appUrl) {
   // plain input is turned into a JQL: ticket keys, or one/more fix versions
   (function () {
     var t = jql.trim();
-    if (/[=~<>!()]/.test(t) || /\b(and|or|order\s+by|in|not|is)\b/i.test(t)) { jql = t; return; }
-    if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) { jql = "key in (" + t.split(/[\s,]+/).map(function (k) { return k.toUpperCase(); }).join(", ") + ") ORDER BY key ASC"; return; }
-    var q = t.split(",").map(function (v) { return '"' + v.trim().replace(/^["']|["']$/g, "").replace(/"/g, "") + '"'; });
+    if (/\border\s+by\b/i.test(t) || /[A-Za-z_][\w. ]*\s*(!=|<=|>=|=|~|<|>)/.test(t) || /\b(not\s+)?in\s*\(/i.test(t) || /\bis\s+(not\s+)?(empty|null)\b/i.test(t)) { jql = t; return; }
+    t = t.replace(/^[\s,;]+|[\s,;]+$/g, "");
+    if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,;]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) { jql = "key in (" + t.split(/[\s,;]+/).map(function (k) { return k.toUpperCase(); }).join(", ") + ") ORDER BY key ASC"; return; }
+    var q = t.split(",").map(function (v) { return v.trim().replace(/^["']|["']$/g, "").replace(/"/g, ""); }).filter(Boolean).map(function (v) { return '"' + v + '"'; });
     jql = (q.length === 1 ? "fixVersion = " + q[0] : "fixVersion in (" + q.join(", ") + ")") + " ORDER BY key ASC";
   })();
   try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
@@ -622,7 +630,14 @@ function jiraFetchBookmarklet(appUrl) {
       try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length, note: note, release: release }, origin); } catch (e) {}
     }, 500);
   }).catch(function (e) {
-    if (appWin) { try { appWin.close(); } catch (x) {} }
+    if (appWin) {
+      if (viaOpener) {
+        // The app tab is the user's own: tell it what went wrong, never close it.
+        var o2 = "*";
+        try { o2 = new URL(appUrl).origin; if (o2 === "null") o2 = "*"; } catch (x) {}
+        try { appWin.postMessage({ type: "frng-jira-progress", msg: "Jira import failed: " + e.message, fail: true, done: 0, total: 0 }, o2); } catch (x) {}
+      } else { try { appWin.close(); } catch (x) {} }
+    }
     alert("Jira import failed: " + e.message + "\nPage: " + location.origin);
   });
 }
@@ -640,7 +655,10 @@ function onJiraMessage(ev) {
     let h = "";
     try { h = new URL(ev.origin).hostname; } catch (e) { return; }
     if (!/\.atlassian\.net$/.test(h)) return;
-    if (window.__jiraImported) return;
+    if (window.__jiraImported) {
+      if (Date.now() - (window.__jiraLastAt || 0) < 10000) return; // a late retry of the run just handled
+      window.__jiraImported = ""; // a new run: show its progress
+    }
     window.__jiraProgressSeen = true;
     const total = Number(d.total) || 0, done = Math.min(Number(d.done) || 0, total);
     const bar = total ? " " + "▰".repeat(Math.round(done / total * 10)) + "▱".repeat(10 - Math.round(done / total * 10)) : "";
@@ -660,8 +678,10 @@ function onJiraMessage(ev) {
   try { host = new URL(ev.origin).hostname; } catch (e) { return; }
   if (!/\.atlassian\.net$/.test(host)) return;
   if (ev.source) ev.source.postMessage({ type: "frng-jira-ack" }, ev.origin);
-  if (window.__jiraImported === d.text) return; // retries after the first delivery
-  window.__jiraImported = d.text;
+  // Retries of the delivery just handled are dropped; a later run with the same
+  // tickets (grid cleared, bookmark clicked again) is imported again.
+  if (window.__jiraLastText === d.text && Date.now() - (window.__jiraLastAt || 0) < 10000) return;
+  window.__jiraLastText = d.text; window.__jiraLastAt = Date.now();
   let release = null;
   if (d.release && typeof d.release.name === "string" && d.release.name.length <= 100) {
     release = {
@@ -670,7 +690,14 @@ function onJiraMessage(ev) {
       distinct: Number(d.release.distinct) || 1
     };
   }
-  importTsvIntoGrid(d.text, "Jira", typeof d.note === "string" ? d.note : "", { jira: true, release });
+  const imported = importTsvIntoGrid(d.text, "Jira", typeof d.note === "string" ? d.note : "", { jira: true, release });
+  window.__jiraLastAt = Date.now();
+  if (imported === false) {
+    window.__jiraImported = "";
+    showJiraWait("Nothing was imported (cancelled or not recognised). Click the bookmark again to retry.");
+    return;
+  }
+  window.__jiraImported = d.text;
   jiraImported(Number(d.count) || 0);
 }
 
@@ -695,11 +722,14 @@ function jiraFillHistory() {
 function buildJql(input) {
   const t = String(input || "").trim();
   if (!t) return "";
-  if (/[=~<>!()]/.test(t) || /\b(and|or|order\s+by|in|not|is)\b/i.test(t)) return t;
-  if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) {
-    return "key in (" + t.split(/[\s,]+/).map(k => k.toUpperCase()).join(", ") + ") ORDER BY key ASC";
+  // Raw JQL only when it has a field operator, IN (...) or ORDER BY. A plain
+  // fix-version name such as "7.41.1 (Core)" is quoted instead.
+  if (/\border\s+by\b/i.test(t) || /[A-Za-z_][\w. ]*\s*(!=|<=|>=|=|~|<|>)/.test(t) || /\b(not\s+)?in\s*\(/i.test(t) || /\bis\s+(not\s+)?(empty|null)\b/i.test(t)) return t;
+  const tt = t.replace(/^[\s,;]+|[\s,;]+$/g, "");
+  if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,;]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(tt)) {
+    return "key in (" + tt.split(/[\s,;]+/).map(k => k.toUpperCase()).join(", ") + ") ORDER BY key ASC";
   }
-  const vs = t.split(",").map(v => v.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  const vs = tt.split(",").map(v => v.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
   const quoted = vs.map(v => '"' + v.replace(/"/g, "") + '"');
   return (quoted.length === 1 ? "fixVersion = " + quoted[0] : "fixVersion in (" + quoted.join(", ") + ")") + " ORDER BY key ASC";
 }
@@ -840,7 +870,11 @@ function applyJiraTypeRules(rows) {
 
     // Datafix: Yes when the Jira "Data Fix" field says so OR the summary
     // mentions a data fix. Anything else stays as imported (blank/No).
-    if (/data[\s-]?fix/i.test(summary) || /^\s*(yes|true|y)\b/i.test(rec[datafixIdx])) rec[datafixIdx] = "Yes";
+    // An explicit No in the Jira field stays No; the summary is only used when
+    // the field is blank, and wording like "no data fix needed" is not a data fix.
+    const dfField = String(rec[datafixIdx] || "").trim();
+    if (/^(yes|true|y)\b/i.test(dfField)) rec[datafixIdx] = "Yes";
+    else if (!dfField && /data[\s-]?fix/i.test(summary) && !/\b(no|not|without|non)\b[^.]{0,15}data[\s-]?fix/i.test(summary)) rec[datafixIdx] = "Yes";
 
     // Release Notes Section rules (only fill empty cells, never overwrite):
     //  - Bug                    -> Code Drop Defects, always
@@ -856,10 +890,10 @@ function applyJiraTypeRules(rows) {
     else if (/requirement|change request|^\s*cr\s*$/i.test(issueType)) section = SECTION_LABELS.req;
     else if (/task/i.test(issueType)) {
       let type = "";
-      if (/\bRBS\b/i.test(summary)) type = "RBS";
-      else if (/\bconfig(uration)?\b/i.test(summary) || /\bapproach\b/i.test(summary)) type = "Config Approach";
-      else if (/\bschema\b/i.test(summary)) type = "Schema Changes";
-      else if (/\bEB[CS]\b/i.test(summary)) type = "EBC";
+      if (/\bRBSs?\b/i.test(summary)) type = "RBS";
+      else if (/\bconfig(s|ured?|urations?)?\b/i.test(summary) || /\bapproach(es)?\b/i.test(summary)) type = "Config Approach";
+      else if (/\bschemas?\b/i.test(summary)) type = "Schema Changes";
+      else if (/\bEB[CS]s?\b/i.test(summary)) type = "EBC";
       if (type) {
         section = SECTION_LABELS.bizconfig;
         if (type && !rec[typeIdx]) rec[typeIdx] = type;
@@ -1149,7 +1183,7 @@ document.addEventListener("DOMContentLoaded", () => {
     flashKey = key;
     clearTimeout(flashTimer);
     flashEl.classList.add("toast-show");
-    flashTimer = setTimeout(() => { flashTimer = null; flashEl.classList.remove("toast-show"); }, flashEl.classList.contains("error") ? 9000 : 6000);
+    flashTimer = setTimeout(() => { flashTimer = null; flashKey = ""; flashEl.classList.remove("toast-show"); }, flashEl.classList.contains("error") ? 9000 : 6000);
   }).observe(flashEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   sideRail.addEventListener("input", scheduleFormChangeHandlers);
   sideRail.addEventListener("change", scheduleFormChangeHandlers);
@@ -1387,6 +1421,7 @@ function showRestoreBanner(savedJson) {
   const banner = document.getElementById("draftBanner");
   banner.classList.remove("hidden");
   banner.querySelector("[data-restore]").onclick = () => {
+    if (window.frngRoomActive && !confirm("A shared sheet is open. Restoring the saved draft replaces the grid for everyone in it. Continue?")) return;
     try {
       restoreFormState(JSON.parse(savedJson));
       banner.classList.add("hidden");
@@ -1912,6 +1947,7 @@ function addRowWithData(sectionKey, record, mark = true) {
     if (!input) return;
     let value = record[f] !== undefined ? record[f] : "";
     if (input.tagName === "SELECT") {
+      if (f === "priority") value = PRIORITY_ALIASES[String(value).trim().toLowerCase()] || value;
       const opt = Array.from(input.options).find(o => o.value.toLowerCase() === String(value).toLowerCase());
       if (opt) input.value = opt.value;
     } else {
@@ -2134,6 +2170,8 @@ function sanitizeForSheetName(str) {
 
 function xmlEscape(str) {
   return String(str)
+    // characters Word cannot store in XML 1.0 (stray control codes from pasted text)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -2178,6 +2216,10 @@ function applyCrossSiteBlocks(xml, site) {
   return xml;
 }
 
+// A Business Configuration row is an RBS ticket when its Type says RBS
+// ("RBS", "RBS / EBC", "RBS change").
+function isRbsType(t) { return /\bRBS\b/i.test(t || ""); }
+
 function applyBizConfigRbsNote(xml, siteRows) {
   const startTag = "<!--BLOCK:BIZCONFIG:RBS_NOTE_START-->";
   const endTag = "<!--BLOCK:BIZCONFIG:RBS_NOTE_END-->";
@@ -2186,7 +2228,7 @@ function applyBizConfigRbsNote(xml, siteRows) {
   const end = xml.indexOf(endTag) + endTag.length;
 
   const hasTickets = siteRows && siteRows.length > 0;
-  const hasRbsTicket = hasTickets && siteRows.some(r => (r.data.type || "").trim().toLowerCase() === "rbs");
+  const hasRbsTicket = hasTickets && siteRows.some(r => isRbsType(r.data.type));
   const keepNote = hasTickets && !hasRbsTicket;
 
   const block = xml.substring(start, end);
@@ -2245,7 +2287,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
 
   // When Core already carries an RBS ticket, the other sites do not repeat
   // "No RBS Impact": that note is dropped and the empty table says NA.
-  const coreHasRbs = sections.bizconfig.some(r => r.sites.includes("Core") && (r.data.type || "").trim().toLowerCase() === "rbs");
+  const coreHasRbs = sections.bizconfig.some(r => isRbsType(r.data.type) && (r.sites.includes("Core") || (Array.isArray(r.parsedSites) && r.parsedSites.includes("Core"))));
   const skipRbsNote = coreHasRbs && site !== "Core";
   if (skipRbsNote) {
     const a = xml.indexOf("<!--BLOCK:BIZCONFIG:NA_START-->"), z = xml.indexOf("<!--BLOCK:BIZCONFIG:NA_END-->");
@@ -2294,8 +2336,12 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
     scalarTokens[`RRP_${pkg.key}`] = siteValues.rrp[pkg.key] || "No";
   });
 
+  const MULTILINE_TOKENS = ["MIGRATION_TEXT", "E2E_TEXT", "APPSETTINGS_TEXT", "WEBCONFIG_TEXT"];
   Object.keys(scalarTokens).forEach(k => {
-    xml = xml.split(`{{${k}}}`).join(xmlEscape(scalarTokens[k]));
+    let val = xmlEscape(scalarTokens[k]);
+    // Text typed over several lines keeps its line breaks in Word.
+    if (MULTILINE_TOKENS.includes(k)) val = val.replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
+    xml = xml.split(`{{${k}}}`).join(val);
   });
 
   const remaining = xml.match(/\{\{[A-Z_]+\}\}/g);
@@ -2352,7 +2398,7 @@ function buildTsrSheetXml(sheetXml, tickets) {
   });
   const newRowsBlock = newRows.join("");
 
-  let out = sheetXml.replace(oldRowsBlock, newRowsBlock);
+  let out = sheetXml.replace(oldRowsBlock, () => newRowsBlock);
   const lastRow = tickets.length + 1;
   out = out.replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:H${lastRow}"/>`);
   return out;
@@ -2361,7 +2407,7 @@ function buildTsrSheetXml(sheetXml, tickets) {
 function buildTsrWorkbookXml(workbookXml, sheetName) {
   const re = /(<sheet name=")[^"]*("\s+sheetId="1")/;
   if (!re.test(workbookXml)) throw new Error("TSR workbook: sheet name anchor not found");
-  let out = workbookXml.replace(re, `$1${xmlEscape(sheetName)}$2`);
+  let out = workbookXml.replace(re, (m, a, b) => a + xmlEscape(sheetName) + b);
 
   // oleSize defines the cell range Word uses to compute the OLE object's
   // "true" size, independent of the icon image or its DPI -- this is what
@@ -2390,7 +2436,7 @@ async function buildTsrExcelBytes(embeddedXlsxBytes, tickets, sheetName, xlsxTit
   zip.file("xl/workbook.xml", workbookXml);
 
   let coreXml = await zip.file("docProps/core.xml").async("string");
-  coreXml = coreXml.replace(/<dc:title>.*?<\/dc:title>/, `<dc:title>${xmlEscape(xlsxTitle)}</dc:title>`);
+  coreXml = coreXml.replace(/<dc:title>.*?<\/dc:title>/, () => `<dc:title>${xmlEscape(xlsxTitle)}</dc:title>`);
   zip.file("docProps/core.xml", coreXml);
 
   return zip.generateAsync({ type: "uint8array" });
@@ -2600,7 +2646,7 @@ async function buildTsrDocx(templateArrayBuffer, tickets, releaseVersion, releas
   const xlsxTitle = `Odessa_Test_Summary_Report_${releaseVersion}`;
   const newXlsxBytes = await buildTsrExcelBytes(embeddedBytes, tickets, sheetName, xlsxTitle);
 
-  const newEmbedName = `word/embeddings/${xlsxTitle}.xlsx`;
+  const newEmbedName = `word/embeddings/${xlsxTitle.replace(/[^A-Za-z0-9._-]/g, "_")}.xlsx`;
   zip.remove(embedName);
   zip.file(newEmbedName, newXlsxBytes);
 
@@ -3188,7 +3234,10 @@ async function onLoadDraftFile(e) {
   try {
     const text = await file.text();
     const state = JSON.parse(text);
-    restoreFormState(state);
+    if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("not a draft");
+    if (window.frngRoomActive && !confirm("A shared sheet is open. Loading a draft replaces the grid for everyone in it. Continue?")) return;
+    const snapshot = serializeFormState();
+    try { restoreFormState(state); } catch (restoreErr) { restoreFormState(snapshot); throw restoreErr; }
     const statusEl = document.getElementById("statusMsg");
     statusEl.className = "status-msg ok";
     statusEl.textContent = `Loaded draft from ${file.name}.`;

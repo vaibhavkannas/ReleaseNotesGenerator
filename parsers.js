@@ -354,15 +354,23 @@ function mapHeaderRow(cells) {
   norms.forEach((norm, i) => {
     if (!norm || map[i]) return;
     if (norm.includes("issue type") && !taken.has("issueType")) { map[i] = "issueType"; taken.add("issueType"); return; }
+    // Longest matching keyword wins, so "# Test Cases Passed" goes to Passed
+    // (keyword "test cases passed") and not to "# test cases".
+    let best = null, bestLen = 0;
     for (const field of Object.keys(HEADER_KEYWORDS)) {
       if (field === "issueType" || taken.has(field)) continue;
-      if (HEADER_KEYWORDS[field].some(kw => norm.includes(kw))) { map[i] = field; taken.add(field); return; }
+      HEADER_KEYWORDS[field].forEach(kw => {
+        if (norm.includes(kw) && kw.length > bestLen) { best = field; bestLen = kw.length; }
+      });
     }
+    if (best) { map[i] = best; taken.add(best); }
   });
   return map;
 }
 
 function looksLikeHeader(cells) {
+  // A row that holds a ticket key (TIC03-123) is data, never a header.
+  if (cells.some(c => /^[A-Za-z][A-Za-z0-9]+-\d+$/.test((c || "").trim()))) return false;
   const norm = cells.map(normalizeHeaderCell);
   let hits = 0;
   norm.forEach(c => {
@@ -375,10 +383,10 @@ function looksLikeHeader(cells) {
 
 function parseSitesToken(raw) {
   if (!raw) return [];
-  const tokens = raw.split(/[,\/&;\r\n]+|\band\b/i).map(t => t.trim().toLowerCase()).filter(Boolean)
+  const tokens = raw.split(/[,\/&;+|()\r\n]+|\band\b/i).map(t => t.trim().toLowerCase()).filter(Boolean)
     // "Core PP" (a multi-line cell flattened to one line): split on spaces too,
     // but keep "Partner Portal" / "Customer Portal" whole.
-    .flatMap(t => /^(partner|customer)\s+portal$/.test(t) ? [t] : t.split(/\s+/));
+    .flatMap(t => /^(partner|customer)\s+portal$/.test(t) ? [t] : t.split(/[\s\-_.]+/));
   const sites = new Set();
   tokens.forEach(t => {
     const n = t.replace(/[^a-z]/g, "");
@@ -386,7 +394,7 @@ function parseSitesToken(raw) {
     if (n === "all" || n === "allsites" || n === "allthree") { sites.add("Core"); sites.add("Partner Portal"); sites.add("Customer Portal"); }
     else if (n === "pp" || n.startsWith("partner")) sites.add("Partner Portal");
     else if (n === "cp" || n.startsWith("customer")) sites.add("Customer Portal");
-    else if (n.length >= 3 && n.startsWith("cor")) sites.add("Core"); // tolerate truncation, e.g. "Cor"
+    else if (n === "cor" || n === "cores") sites.add("Core"); // tolerate truncation, e.g. "Cor"
     else if (n === "core") sites.add("Core");
   });
   return Array.from(sites);
@@ -396,9 +404,9 @@ function normalizeTargetSection(raw) {
   if (!raw) return null;
   const s = raw.toLowerCase();
   if (/defect|bug/.test(s)) return "cdd";
-  if (/task/.test(s)) return "tasks";
   if (/requirement/.test(s)) return "req";
-  if (/business|rbs|ebc|config/.test(s)) return "bizconfig";
+  if (/business|rbs|ebc|config|schema/.test(s)) return "bizconfig";
+  if (/task/.test(s)) return "tasks";
   return null;
 }
 
@@ -436,7 +444,11 @@ function detectHeaderlessOrder(rows) {
 // A row Excel shows struck through (copied as ~~text~~) is one the user has
 // crossed out of the release; it must not be imported.
 function isStruckRow(cells) {
-  return cells.some(c => /^~~.*~~$/.test((c || "").trim()));
+  // Struck only when the whole row is crossed out, or its key/summary is.
+  const struck = c => /^~~.*~~$/.test((c || "").trim());
+  const filled = cells.filter(c => (c || "").trim());
+  const keyStruck = cells.some(c => /^~~\s*[A-Za-z][A-Za-z0-9]+-\d+\s*~~$/.test((c || "").trim()));
+  return keyStruck || (filled.length > 0 && filled.every(struck));
 }
 
 function parseTicketPaste(text) {
@@ -455,6 +467,7 @@ function parseTicketPaste(text) {
   dataRows.forEach(cells => {
     if (cells.every(c => c === "")) return;
     if (isStruckRow(cells)) return;
+    if (headerMap && looksLikeHeader(cells)) return; // a header row pasted again mid-way
     let rec = {};
     if (headerMap) {
       cells.forEach((cell, i) => {
@@ -475,7 +488,7 @@ function parseTicketPaste(text) {
       summary: rec.summary || "",
       priority: rec.priority || "Medium",
       type: rec.subType || "",
-      datafix: rec.datafix ? (/yes/i.test(rec.datafix) ? "Yes" : "No") : "No",
+      datafix: rec.datafix && /^\s*(yes|y|true|x|1)\b/i.test(rec.datafix) ? "Yes" : "No",
       sites: parseSitesToken(rec.sites || ""),
       numTestCases: rec.numTestCases || "",
       testCasesPassed: rec.testCasesPassed || "",
