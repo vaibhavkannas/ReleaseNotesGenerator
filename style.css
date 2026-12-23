@@ -1388,3 +1388,22 @@ body:not(.room-guest) .side-rail { padding: 2px; }
 .files-tray .generated-file-name { font-size: 12px; word-break: break-all; min-width: 0; flex: 1; }
 .files-tray .btn { flex: none; }
 .files-tray #downloadAllBtn { width: 100%; }
+
+/* Guest title band: one tidy row */
+body.room-guest .app-header-inner { max-width: 1600px; padding: 12px 24px; flex-wrap: nowrap; }
+body.room-guest .brand { flex: none; }
+body.room-guest .app-header h1 { font-size: 19px; }
+body.room-guest .app-header .subtitle { font-size: 12.5px; }
+.app-header .guest-card { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 10px 16px; flex-wrap: nowrap; }
+.app-header .guest-head { flex-wrap: nowrap; gap: 8px 14px; min-width: 0; }
+.app-header .guest-head .guest-chips { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.app-header .guest-chip { font-size: 12px; padding: 3px 9px; white-space: nowrap; border-radius: 14px; }
+.app-header .guest-head .room-count, .app-header .guest-head .room-status { white-space: nowrap; font-size: 12.5px; }
+.app-header .guest-head .room-count { padding-left: 14px; border-left: 1px solid rgba(255,255,255,.25); }
+.app-header .room-people { flex: none; flex-wrap: nowrap; gap: 6px; }
+.app-header .room-people .who { white-space: nowrap; font-size: 12px; }
+.app-header .guest-head .btn { flex: none; }
+@media (max-width: 1100px) {
+  body.room-guest .app-header-inner { flex-wrap: wrap; }
+  .app-header .guest-card, .app-header .guest-head { flex-wrap: wrap; justify-content: flex-start; }
+}

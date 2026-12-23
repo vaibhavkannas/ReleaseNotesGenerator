@@ -404,17 +404,29 @@
     if (!el) return;
     el.textContent = "";
     var sites = (val && val.sites) || [], title = [];
+    // Release dates are normally identical: show the date once, and only each site's version.
+    var dates = [];
+    sites.forEach(function (s) { if (s && s.d && dates.indexOf(s.d) < 0) dates.push(s.d); });
+    var sharedDate = sites.length > 1 && dates.length === 1 ? dates[0] : "";
+    if (sharedDate) {
+      var dc = document.createElement("span");
+      dc.className = "guest-chip";
+      var db = document.createElement("b"); db.textContent = "Release date"; dc.appendChild(db);
+      dc.appendChild(document.createTextNode(sharedDate));
+      el.appendChild(dc);
+    }
     sites.forEach(function (s) {
       if (!s || typeof s.n !== "string") return;
+      var parts = [];
+      if (s.v) parts.push("version " + s.v);
+      if (s.d && !sharedDate) parts.push("release date " + s.d);
+      if (s.v) title.push(s.n + " " + s.v);
+      if (sharedDate && !s.v) return;
       var chip = document.createElement("span");
       chip.className = "guest-chip";
       var b = document.createElement("b"); b.textContent = s.n; chip.appendChild(b);
-      var parts = [];
-      if (s.v) parts.push("version " + s.v);
-      if (s.d) parts.push("release date " + s.d);
       if (parts.length) chip.appendChild(document.createTextNode(parts.join(" · ")));
       el.appendChild(chip);
-      if (s.v) title.push(s.n + " " + s.v);
     });
     if (isGuest) document.title = "Release notes sheet" + (title.length ? " · " + title.join(", ") : "");
   }
