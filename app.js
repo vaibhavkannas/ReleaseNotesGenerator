@@ -266,7 +266,7 @@ function jiraFetchBookmarklet(appUrl) {
   // group becomes one column, headed with a label the grid already understands.
   // A group is skipped when no field with one of its names exists.
   var groups = [
-    { label: "Data Fix", names: ["data fix", "datafix"], ids: [] },
+    { label: "Data Fix", names: ["data fix", "datafix", "data fix provided"], ids: [] },
     { label: "BA SPOC", names: ["ba spoc"], ids: [] },
     { label: "Applies To", names: ["applies to"], ids: [] }
   ];
@@ -857,9 +857,9 @@ function applyJiraTypeRules(rows) {
     else if (/task/i.test(issueType)) {
       let type = "";
       if (/\bRBS\b/i.test(summary)) type = "RBS";
+      else if (/\bconfig(uration)?\b/i.test(summary) || /\bapproach\b/i.test(summary)) type = "Config Approach";
+      else if (/\bschema\b/i.test(summary)) type = "Schema Changes";
       else if (/\bEB[CS]\b/i.test(summary)) type = "EBC";
-      if (!type && (/\bconfig(uration)?\b/i.test(summary) || /\bapproach\b/i.test(summary))) type = "Config Approach";
-      if (!type && /\bschema\b/i.test(summary)) type = "Schema Change";
       if (type) {
         section = SECTION_LABELS.bizconfig;
         if (type && !rec[typeIdx]) rec[typeIdx] = type;
@@ -1525,7 +1525,7 @@ function buildSiteDetailCards() {
     // load or "Restore" on the autosave banner) always runs after this and
     // unconditionally overwrites it with whatever was actually saved,
     // including deliberately blank, so a real saved value always wins.
-    card.querySelector('[data-field="releaseDate"]').value = todayIso();
+    card.querySelector('[data-field="releaseDate"]').value = ""; // the person picks the date
 
     const rrpGrid = card.querySelector("[data-rrp-grid]");
     RRP_PACKAGES.forEach(pkg => {
@@ -3068,7 +3068,7 @@ function onResetAll() {
     card.querySelector('[data-field="cdVersion"]').value = "";
     card.querySelector('[data-field="productVersion"]').value = "";
     card.querySelector('[data-field="fxVersion"]').value = "";
-    card.querySelector('[data-field="releaseDate"]').value = todayIso();
+    card.querySelector('[data-field="releaseDate"]').value = ""; // the person picks the date
     card.querySelector('[data-field="releaseType"]').value = "Full Release";
     card.querySelector('[data-field="hotfix"]').value = "No";
     card.querySelector('[data-field="crossSite"]').value = "";
