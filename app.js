@@ -1856,6 +1856,24 @@ function findExistingRowByKey(normKey) {
   return null;
 }
 
+// Grid rows whose ticket key is not in any section yet (so Generate would miss them).
+function countUnparsedGridTickets() {
+  try {
+    if (!gridHasContent()) return 0;
+    const existing = collectAllExistingKeys();
+    const seen = new Set();
+    let n = 0;
+    parseTicketPaste(getGridText()).forEach(rec => {
+      const key = (rec.key || "").trim().toUpperCase();
+      if (!key) return;
+      if (existing.has(key) || seen.has(key)) return;
+      seen.add(key);
+      n++;
+    });
+    return n;
+  } catch (e) { return 0; }
+}
+
 function onParseTickets() {
   const statusEl = document.getElementById("pasteStatus");
   if (!gridHasContent()) {
@@ -2506,6 +2524,19 @@ async function onGenerate() {
 
   const sites = getSelectedSites();
   if (sites.length === 0) { showError("Pick at least one site."); return; }
+
+  // Tickets sitting in the grid but not yet added to sections 4-9: ask before generating.
+  const pending = countUnparsedGridTickets();
+  if (pending > 0) {
+    const doParse = confirm(pending + " ticket" + (pending === 1 ? " is" : "s are") + " in the Tickets grid but not added to the release note sections yet.\n\nOK = parse them now and continue.\nCancel = go back to the grid.");
+    if (!doParse) {
+      const zone = document.getElementById("ticketZone");
+      if (zone) zone.scrollIntoView({ behavior: "smooth", block: "start" });
+      showError(pending + " ticket" + (pending === 1 ? " is" : "s are") + " not parsed yet. Click Parse & add to sections.");
+      return;
+    }
+    onParseTickets();
+  }
 
   validateForm();
   const blockers = readinessItems.filter(it => it.block);
