@@ -698,6 +698,11 @@
     bar = $("roomBar"); linkBox = $("roomLink"); statusEl = $("roomStatus"); shareBtn = $("shareLiveBtn");
     if (!body || !bar || !shareBtn) return;
     bindName();
+    var moreBtn = $("roomMoreBtn");
+    if (moreBtn) moreBtn.addEventListener("click", function () {
+      var open = bar.classList.toggle("show-more");
+      moreBtn.textContent = open ? "Less ▴" : "More ▾";
+    });
     shareBtn.addEventListener("click", startShare);
     $("roomCopyBtn").addEventListener("click", copyLink);
     $("roomLeaveBtn").addEventListener("click", leave);

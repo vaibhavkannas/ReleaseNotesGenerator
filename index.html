@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=76" />
+<link rel="stylesheet" href="style.css?v=79" />
 </head>
 <body>
 <div class="app">
@@ -28,28 +28,13 @@
     </div>
   </header>
 
-  <div id="draftBanner" class="draft-banner hidden">
-    <span>We found an autosaved draft from your last session.</span>
-    <button type="button" class="btn btn-sm btn-primary" data-restore>Restore</button>
-    <button type="button" class="btn btn-sm btn-secondary" data-discard>Discard</button>
-  </div>
-
   <div id="undoToast" class="undo-toast hidden">
     <span id="undoToastMessage"></span>
     <button type="button" class="btn btn-sm btn-primary" id="undoToastBtn">Undo</button>
   </div>
 
+  <div class="layout">
   <main class="content">
-
-    <section class="card toolbar-card">
-      <div class="toolbar">
-        <button type="button" id="saveDraftBtn" class="btn btn-secondary btn-sm">💾 Save draft</button>
-        <button type="button" id="loadDraftBtn" class="btn btn-secondary btn-sm">📂 Load draft</button>
-        <input type="file" id="loadDraftFile" accept=".json" hidden />
-        <button type="button" id="resetBtn" class="btn btn-secondary btn-sm btn-danger-outline">🔄 Start new release</button>
-        <span class="hint toolbar-hint">Your work also autosaves in this browser as you go.</span>
-      </div>
-    </section>
 
     <!-- Sites -->
     <section class="card sites-card" title="Pick every site this code drop touches. Each site gets its own Release Details / Packages below, and its own generated docx.">
@@ -104,32 +89,6 @@
           <p class="hint jira-note">Fills Issue Type, Key, Summary, Priority, Datafix, BA SPOC, Applies To, test counts from the FTC file, and the fix version. Nothing leaves your browser; no token is used.</p>
         </div>
       </details>
-      <div id="roomNotice" class="room-notice" role="status" hidden></div>
-      <div id="roomResume" class="room-resume" hidden>
-        <div><b>Your shared sheet is still live.</b> <span id="roomResumeInfo"></span></div>
-        <div class="room-resume-actions">
-          <button type="button" id="roomResumeBtn" class="btn btn-primary btn-sm">Reconnect</button>
-          <button type="button" id="roomResumeForget" class="btn btn-secondary btn-sm">Forget it</button>
-        </div>
-      </div>
-
-      <div id="roomBar" class="room-card" hidden>
-        <div class="room-card-head">
-          <span class="room-dot" aria-hidden="true"></span>
-          <b>Shared live</b>
-          <span id="roomStatus" class="room-status"></span>
-          <span id="roomCount" class="room-count"></span>
-        </div>
-        <div id="roomPeople" class="room-people" aria-label="People in this sheet"></div>
-        <div class="room-card-link">
-          <input type="text" id="roomLink" readonly aria-label="Link to share">
-          <button type="button" id="roomCopyBtn" class="btn btn-primary btn-sm">Copy link</button>
-          <button type="button" id="roomGuestBtn" class="btn btn-secondary btn-sm" title="See exactly what the other BAs see">Open guest view ↗</button>
-          <button type="button" id="roomDeleteBtn" class="btn btn-secondary btn-sm btn-danger-outline" title="Closes the link for everyone. Your grid here stays.">Stop sharing</button>
-        </div>
-        <p class="room-card-hint">Send this link to the other BAs. They fill in their tickets and you see every change here instantly. When they are done, click <b>Parse &amp; add to sections</b>.</p>
-      </div>
-
       <div id="guestBar" class="guest-card" hidden>
         <div class="guest-head">
           <h2>Fill in your ticket details</h2>
@@ -152,7 +111,6 @@
         <div class="paste-actions grid-toolbar" style="margin-top:0; margin-bottom:10px;">
           <button type="button" id="addGridRowBtn" class="btn btn-secondary btn-sm">+ Add row</button>
           <button type="button" id="missingReportBtn" class="btn btn-secondary btn-sm" title="List what is still blank, grouped by BA SPOC, ready to send">📝 Missing details</button>
-          <button type="button" id="shareLiveBtn" class="btn btn-secondary btn-sm" title="Let the team fill in their own tickets in this grid at the same time">👥 Share live</button>
           <details class="more-menu" id="moreMenu">
             <summary class="btn btn-secondary btn-sm">⋯ More</summary>
             <div class="more-menu-list">
@@ -433,6 +391,54 @@
       </div>
     </section>
 
+  </main>
+  <aside class="side-rail" id="sideRail">
+    <div class="side-top">
+      <section class="card side-card" id="draftCard">
+        <div class="side-title">Draft <span>· autosaves as you go</span></div>
+        <div id="draftBanner" class="draft-banner hidden">
+          <span>We found an autosaved draft from your last session.</span>
+          <button type="button" class="btn btn-sm btn-primary" data-restore>Restore</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-discard>Discard</button>
+        </div>
+        <div class="side-rows">
+          <button type="button" id="saveDraftBtn" class="side-row">💾 Save draft</button>
+          <button type="button" id="loadDraftBtn" class="side-row">📂 Load draft</button>
+          <input type="file" id="loadDraftFile" accept=".json" hidden />
+          <button type="button" id="resetBtn" class="side-row side-danger">🔄 Start new release</button>
+        </div>
+      </section>
+      <section class="card side-card" id="shareCard">
+        <div id="roomNotice" class="room-notice" role="status" hidden></div>
+        <div id="roomResume" class="room-resume" hidden>
+          <div><b>Your shared sheet is still live.</b> <span id="roomResumeInfo"></span></div>
+          <div class="room-resume-actions">
+            <button type="button" id="roomResumeBtn" class="btn btn-primary btn-sm">Reconnect</button>
+            <button type="button" id="roomResumeForget" class="btn btn-secondary btn-sm">Forget it</button>
+          </div>
+        </div>
+
+        <button type="button" id="shareLiveBtn" class="btn btn-secondary btn-sm" title="Let the team fill in their own tickets in this grid at the same time">👥 Share live</button>
+        <div id="roomBar" class="room-card" hidden>
+          <div class="room-card-head">
+            <span class="room-dot" aria-hidden="true"></span>
+            <b>Shared live</b>
+            <span id="roomStatus" class="room-status"></span>
+            <span id="roomCount" class="room-count"></span>
+          </div>
+          <div id="roomPeople" class="room-people" aria-label="People in this sheet"></div>
+          <div class="room-card-link">
+            <input type="text" id="roomLink" readonly aria-label="Link to share">
+            <button type="button" id="roomCopyBtn" class="btn btn-primary btn-sm">Copy link</button>
+            <button type="button" id="roomGuestBtn" class="btn btn-secondary btn-sm" title="See exactly what the other BAs see">Open guest view ↗</button>
+            <button type="button" id="roomDeleteBtn" class="btn btn-secondary btn-sm btn-danger-outline" title="Closes the link for everyone. Your grid here stays.">Stop sharing</button>
+            <button type="button" id="roomMoreBtn" class="side-more">More ▾</button>
+          </div>
+          <p class="room-card-hint">Send this link to the other BAs. They fill in their tickets and you see every change here instantly. When they are done, click <b>Parse &amp; add to sections</b>.</p>
+        </div>
+
+      </section>
+    </div>
     <!-- Generate -->
     <section class="card generate-card">
       <div id="summaryPanel" class="summary-panel"></div>
@@ -447,8 +453,8 @@
       <div id="generatedFilesPanel" class="generated-files-panel hidden"></div>
       <button type="button" id="downloadAllBtn" class="btn btn-secondary btn-sm hidden">Download all</button>
     </section>
-
-  </main>
+  </aside>
+  </div>
 
   <footer class="app-footer">
     <p>Runs entirely in your browser — nothing is uploaded anywhere.</p>
@@ -515,10 +521,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=76"></script>
-<script src="app.js?v=76"></script>
-<script src="excel-grid.js?v=76"></script>
-<script src="shared-room.js?v=76"></script>
-<script src="extras.js?v=76"></script>
+<script src="parsers.js?v=79"></script>
+<script src="app.js?v=79"></script>
+<script src="excel-grid.js?v=79"></script>
+<script src="shared-room.js?v=79"></script>
+<script src="extras.js?v=79"></script>
 </body>
 </html>

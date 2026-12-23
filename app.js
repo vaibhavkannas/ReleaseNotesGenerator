@@ -1009,6 +1009,21 @@ document.addEventListener("DOMContentLoaded", () => {
   content.addEventListener("input", scheduleFormChangeHandlers);
   content.addEventListener("change", scheduleFormChangeHandlers);
   content.addEventListener("click", scheduleFormChangeHandlers);
+  const sideRail = document.getElementById("sideRail");
+  sideRail.addEventListener("input", scheduleFormChangeHandlers);
+  sideRail.addEventListener("change", scheduleFormChangeHandlers);
+
+  // Keep the side column inside the visible screen so Generate is always reachable.
+  const fitSideRail = () => {
+    const lay = document.querySelector(".layout");
+    if (!lay) return;
+    if (window.innerWidth < 1100) { sideRail.style.maxHeight = ""; return; }
+    const top = Math.max(16, lay.getBoundingClientRect().top);
+    sideRail.style.maxHeight = Math.max(260, window.innerHeight - top - 16) + "px";
+  };
+  window.addEventListener("scroll", fitSideRail, { passive: true });
+  window.addEventListener("resize", fitSideRail);
+  fitSideRail();
 
   // Instant feedback on the TSR checkbox itself (show/hide the totals
   // preview immediately) rather than waiting on the 200ms debounce that
@@ -2467,6 +2482,12 @@ async function onGenerate() {
   if (sites.length === 0) { showError("Pick at least one site."); return; }
 
   validateForm();
+  const blockers = readinessItems.filter(it => it.block);
+  if (blockers.length) {
+    showError("Can't generate yet:\n" + blockers.map(b => "• " + b.text).join("\n"));
+    focusReadinessItem(blockers[0]);
+    return;
+  }
   const untaggedRow = findFirstUntaggedRow();
   if (untaggedRow) {
     showError('A ticket has no site selected under "Applies to" — fix the highlighted row before generating.');
@@ -2781,7 +2802,7 @@ function renderReadiness() {
   if (!panel) return;
   const sites = getSelectedSites();
   readinessItems = [];
-  if (!sites.length) { panel.innerHTML = ""; return; }
+  if (!sites.length) { panel.innerHTML = ""; setGenerateNumb(true); return; }
   const FIELDS = [["cdVersion", "release version"], ["productVersion", "product version"], ["fxVersion", "FX version"], ["releaseDate", "release date"]];
   sites.forEach(site => {
     const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
@@ -2789,7 +2810,7 @@ function renderReadiness() {
     const empty = f => { const el = card.querySelector(`[data-field="${f}"]`); return !(el && el.value.trim()); };
     const miss = FIELDS.filter(([f]) => empty(f));
     if (site === CROSS_SITE_SITE && empty("crossSite")) miss.push(["crossSite", "Cross-Site"]);
-    if (miss.length) readinessItems.push({ text: `${site}: ${miss.map(m => m[1]).join(", ")} missing`, site, field: miss[0][0] });
+    if (miss.length) readinessItems.push({ text: `${site}: ${miss.map(m => m[1]).join(", ")} missing`, site, field: miss[0][0], block: true });
   });
   const LABELS = {
     untagged: n => `${n} ticket${n === 1 ? "" : "s"} not tagged to a site`,
@@ -2799,17 +2820,30 @@ function renderReadiness() {
   };
   Object.keys(LABELS).forEach(cat => {
     const rows = [...new Set(rowWarnings.filter(w => w.cat === cat).map(w => w.rowEl))];
-    if (rows.length) readinessItems.push({ text: LABELS[cat](rows.length), row: rows[0] });
+    if (rows.length) readinessItems.push({ text: LABELS[cat](rows.length), row: rows[0], block: cat === "untagged" });
   });
   panel.innerHTML = readinessItems.length
     ? readinessItems.map((it, i) => `<button type="button" class="ready-chip" data-ready="${i}">⚠ ${escapeHtml(it.text)}</button>`).join("")
     : '<span class="ready-ok">✓ Ready to generate</span>';
+  setGenerateNumb(readinessItems.some(it => it.block));
+}
+
+// Grey look only: the button stays clickable so a click can explain what is missing.
+function setGenerateNumb(numb) {
+  const btn = document.getElementById("generateBtn");
+  if (!btn) return;
+  btn.classList.toggle("is-numb", numb);
+  btn.setAttribute("aria-disabled", numb ? "true" : "false");
+  btn.title = numb ? "Some details are missing. Click to see what." : "";
 }
 
 function onReadinessClick(e) {
   const btn = e.target.closest("[data-ready]");
   if (!btn) return;
-  const it = readinessItems[Number(btn.dataset.ready)];
+  focusReadinessItem(readinessItems[Number(btn.dataset.ready)]);
+}
+
+function focusReadinessItem(it) {
   if (!it) return;
   if (it.row) {
     expandSectionOf(it.row);
