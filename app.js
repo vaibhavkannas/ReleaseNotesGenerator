@@ -859,6 +859,7 @@ function applyJiraTypeRules(rows) {
       if (/\bRBS\b/i.test(summary)) type = "RBS";
       else if (/\bEB[CS]\b/i.test(summary)) type = "EBC";
       if (!type && (/\bconfig(uration)?\b/i.test(summary) || /\bapproach\b/i.test(summary))) type = "Config Approach";
+      if (!type && /\bschema\b/i.test(summary)) type = "Schema Change";
       if (type) {
         section = SECTION_LABELS.bizconfig;
         if (type && !rec[typeIdx]) rec[typeIdx] = type;
