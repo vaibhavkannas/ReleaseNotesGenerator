@@ -780,20 +780,14 @@ function initJiraPanel() {
 function applyRelease(rel) {
   if (!rel || !rel.name) return "";
   const looksLikeVersion = /^\d+(\.\d+){1,4}$/.test(rel.name);
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(rel.date || "");
   document.querySelectorAll("[data-site-card]").forEach(card => {
     const v = card.querySelector('[data-field="cdVersion"]');
     if (looksLikeVersion && v && !v.value.trim()) {
       v.value = rel.name;
       markAutoFilled(v.closest(".field"), v);
     }
-    const d = card.querySelector('[data-field="releaseDate"]');
-    if (validDate && d && (!d.value || d.value === todayIso())) {
-      d.value = rel.date;
-      markAutoFilled(d.closest(".field"), d);
-    }
   });
-  let msg = `Jira fix version "${rel.name}"${validDate ? " (" + rel.date + ")" : ""}`;
+  let msg = `Jira fix version "${rel.name}"`;
   msg += looksLikeVersion ? " was put into the release details; please review." : " does not look like a version number, so the release version was not filled.";
   if (rel.distinct > 1) msg += ` (${rel.distinct} different fix versions were found; used the most common.)`;
   return msg;
@@ -1600,7 +1594,7 @@ function applyParsedReleaseDetails(card, parsed) {
   setAndMark("cdVersion", parsed.cdVersion);
   setAndMark("productVersion", parsed.productVersion);
   setAndMark("fxVersion", parsed.fxVersion);
-  setAndMark("releaseDate", parsed.releaseDate);
+  // The release date is never read from the pasted note: the person picks it.
   setAndMark("releaseType", parsed.releaseType);
   setAndMark("hotfix", parsed.hotfix);
   if (parsed.rrp) {
