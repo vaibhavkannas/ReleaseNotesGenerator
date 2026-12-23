@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=70" />
+<link rel="stylesheet" href="style.css?v=72" />
 </head>
 <body>
 <div class="app">
@@ -52,9 +52,8 @@
     </section>
 
     <!-- Sites -->
-    <section class="card">
+    <section class="card sites-card" title="Pick every site this code drop touches. Each site gets its own Release Details / Packages below, and its own generated docx.">
       <h2><span class="step-num">1</span>Sites for this release</h2>
-      <p class="hint">Pick every site this code drop touches. Each site gets its own Release Details / Packages below, and its own generated docx.</p>
       <div class="chip-group" id="siteChips">
         <label class="chip"><input type="checkbox" name="site" value="Core" checked><span>Core</span></label>
         <label class="chip"><input type="checkbox" name="site" value="Partner Portal"><span>Partner Portal</span></label>
@@ -65,7 +64,15 @@
     <!-- Release Details per site -->
     <section class="card">
       <h2><span class="step-num">2</span>Release details &amp; Request Packages</h2>
-      <p class="hint">Paste the same kind of note you'd normally type out — version, product version, fx version, date, hotfix, type, packages. We'll parse it and fill the fields in; double-check before generating.</p>
+      <div class="paste-zone all-note-zone" id="allNoteZone">
+        <div class="paste-zone-label"><span class="pin">PASTE HERE</span> Release note from dev <span class="all-note-hint">(one site or all sites at once)</span></div>
+        <textarea class="paste-area paste-area-small" id="pasteAllNote" placeholder="Release 1 : Core&#10;Release Version : &#10;Product Version : &#10;Fx Version : &#10;Release Type : &#10;S. No  Package(s)  Applicable&#10;1  Lessor Portal  Yes&#10;...&#10;Release 2 : PP&#10;..."></textarea>
+        <div class="paste-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="parseAllBtn">Fill sites</button>
+          <span class="status-msg" id="parseAllStatus"></span>
+        </div>
+      </div>
+      <div class="site-tabs hidden" id="siteTabs" role="tablist" aria-label="Sites in this release"></div>
       <div id="siteDetailCards"></div>
     </section>
 
@@ -529,10 +536,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=70"></script>
-<script src="app.js?v=70"></script>
-<script src="excel-grid.js?v=70"></script>
-<script src="shared-room.js?v=70"></script>
-<script src="extras.js?v=70"></script>
+<script src="parsers.js?v=72"></script>
+<script src="app.js?v=72"></script>
+<script src="excel-grid.js?v=72"></script>
+<script src="shared-room.js?v=72"></script>
+<script src="extras.js?v=72"></script>
 </body>
 </html>

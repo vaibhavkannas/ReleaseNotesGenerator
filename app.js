@@ -919,6 +919,10 @@ document.addEventListener("DOMContentLoaded", () => {
   buildSiteDetailCards();
   Object.keys(SECTION_CONFIG).forEach(refreshSiteTagsForSection);
   updateSiteDetailVisibility();
+  document.getElementById("parseAllBtn").addEventListener("click", onParseAllNote);
+  const detailCards = document.getElementById("siteDetailCards");
+  detailCards.addEventListener("input", refreshSiteTabDots);
+  detailCards.addEventListener("change", refreshSiteTabDots);
   updateAllSectionCollapseStates();
   loadRememberedTemplateIfAny();
 
@@ -1488,11 +1492,87 @@ function applyParsedReleaseDetails(card, parsed) {
   }
 }
 
-function updateSiteDetailVisibility() {
-  const selected = new Set(getSelectedSites());
-  document.querySelectorAll("[data-site-card]").forEach(card => {
-    card.classList.toggle("hidden", !selected.has(card.dataset.site));
+// One tab per ticked site; only the active site's details show, so the page stays short.
+let activeSiteTab = "Core";
+
+function siteIsComplete(site) {
+  const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
+  if (!card) return false;
+  const filled = (f) => { const el = card.querySelector(`[data-field="${f}"]`); return !!(el && el.value.trim()); };
+  const base = ["cdVersion", "productVersion", "fxVersion", "releaseDate"].every(filled);
+  return base && (site !== CROSS_SITE_SITE || filled("crossSite"));
+}
+
+function refreshSiteTabDots() {
+  document.querySelectorAll("#siteTabs [data-tab-site]").forEach(btn => {
+    const ok = siteIsComplete(btn.dataset.tabSite);
+    btn.querySelector(".tab-dot").className = "tab-dot " + (ok ? "is-ok" : "is-missing");
+    btn.title = ok ? "All required details filled" : "Some required details are missing";
   });
+}
+
+function setActiveSiteTab(site) {
+  activeSiteTab = site;
+  updateSiteDetailVisibility();
+}
+
+function updateSiteDetailVisibility() {
+  const selectedList = getSelectedSites();
+  const selected = new Set(selectedList);
+  if (!selected.has(activeSiteTab)) activeSiteTab = selectedList[0] || "Core";
+  document.querySelectorAll("[data-site-card]").forEach(card => {
+    card.classList.toggle("hidden", !(selected.has(card.dataset.site) && card.dataset.site === activeSiteTab));
+  });
+  const tabs = document.getElementById("siteTabs");
+  if (!tabs) return;
+  tabs.innerHTML = "";
+  selectedList.forEach(site => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "site-tab" + (site === activeSiteTab ? " is-active" : "");
+    btn.dataset.tabSite = site;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", site === activeSiteTab ? "true" : "false");
+    btn.innerHTML = '<span class="tab-dot"></span><span class="tab-name"></span>';
+    btn.querySelector(".tab-name").textContent = site;
+    btn.addEventListener("click", () => setActiveSiteTab(site));
+    tabs.appendChild(btn);
+  });
+  tabs.classList.toggle("hidden", selectedList.length < 2);
+  refreshSiteTabDots();
+}
+
+// One paste for everything: "Release 1 : Core ... Release 2 : PP ..." fills every site.
+// A note without "Release N" headers fills the first ticked site, like the old per-site box.
+function onParseAllNote() {
+  const text = document.getElementById("pasteAllNote").value;
+  const statusEl = document.getElementById("parseAllStatus");
+  let byName = parseMultiRelease(text);
+  let found = Object.keys(byName);
+  if (found.length) {
+    document.querySelectorAll('input[name="site"]').forEach(cb => { cb.checked = found.includes(cb.value); });
+  } else {
+    const single = parseReleaseParagraph(text);
+    if (!Object.keys(single).length) {
+      statusEl.className = "status-msg error";
+      statusEl.textContent = "Couldn't recognise any release details. Check the note and try again.";
+      return;
+    }
+    const target = getSelectedSites()[0] || "Core";
+    byName = { [target]: single };
+    found = [target];
+  }
+  Object.keys(SECTION_CONFIG).forEach(refreshSiteTagsForSection);
+  found.forEach(site => {
+    const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
+    if (card) applyParsedReleaseDetails(card, byName[site]);
+  });
+  activeSiteTab = found[0];
+  updateSiteDetailVisibility();
+  const missing = found.filter(s => !siteIsComplete(s));
+  statusEl.className = "status-msg " + (missing.length ? "" : "ok");
+  statusEl.textContent = "Filled " + found.join(", ") + "." +
+    (missing.length ? " Still needs a look: " + missing.join(", ") + " (amber tab)." : " Please review.");
 }
 
 function getSiteFormValues(site) {
@@ -2580,6 +2660,8 @@ function showError(msg) {
 
 function highlightAndFocusField(inputEl) {
   if (!inputEl) return;
+  const siteCard = inputEl.closest("[data-site-card]");
+  if (siteCard && siteCard.classList.contains("hidden") && siteCard.dataset.site) setActiveSiteTab(siteCard.dataset.site);
   inputEl.classList.add("field-error");
   inputEl.scrollIntoView({ behavior: "smooth", block: "center" });
   inputEl.focus();

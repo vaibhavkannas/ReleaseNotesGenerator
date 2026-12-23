@@ -150,6 +150,16 @@ function parseReleaseParagraph(text) {
   const pkgResult = parsePackagesText(pkgText);
   if (Object.keys(pkgResult).length) out.rrp = pkgResult;
 
+  // Package table rows, e.g. "1<TAB>Lessor Portal<TAB>Yes" (as pasted from a mail or Excel)
+  const tableRows = {};
+  lines.forEach(line => {
+    const mm = line.match(/^(?:\d+[\s\t]+)?([A-Za-z][A-Za-z() \/]*?)[\s\t]+(yes|no)$/i);
+    if (!mm) return;
+    const key = matchPackageKey(mm[1]);
+    if (key) tableRows[key] = mm[2].toLowerCase() === "yes" ? "Yes" : "No";
+  });
+  if (Object.keys(tableRows).length) out.rrp = Object.assign({}, out.rrp || {}, tableRows);
+
   // bare date anywhere, e.g. "7th august 2026" on its own line with no label
   if (!out.releaseDate) {
     for (const line of lines) {
@@ -159,6 +169,33 @@ function parseReleaseParagraph(text) {
   }
 
   return out;
+}
+
+// Map "Core" / "PP" / "Partner Portal" / "CP" / "Customer Portal" to a site name.
+function siteFromName(raw) {
+  const n = String(raw || "").toLowerCase().replace(/[^a-z]/g, "");
+  if (!n) return null;
+  if (n === "core" || n === "lessorcore") return "Core";
+  if (n === "pp" || n.startsWith("partner")) return "Partner Portal";
+  if (n === "cp" || n.startsWith("customer")) return "Customer Portal";
+  return null;
+}
+
+// One note holding several releases, e.g. "Release 1 : Core ... Release 2 : PP ...".
+// Returns { "Core": {...}, "Partner Portal": {...} }; empty object if no "Release N : site" header.
+function parseMultiRelease(text) {
+  const result = {};
+  if (!text) return result;
+  const lines = String(text).replace(/\r/g, "").split("\n");
+  let site = null, buf = [];
+  const flush = () => { if (site) result[site] = parseReleaseParagraph(buf.join("\n")); buf = []; };
+  lines.forEach(line => {
+    const h = line.match(/^\s*release\s*\d+\s*[:\-]\s*(.+?)\s*$/i);
+    const s = h ? siteFromName(h[1]) : null;
+    if (s) { flush(); site = s; } else if (site) buf.push(line);
+  });
+  flush();
+  return result;
 }
 
 // ---------------- Ticket paste parser ----------------
@@ -438,7 +475,7 @@ function parseTicketPaste(text) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    parseDateFlexible, parsePackagesText, parseReleaseParagraph,
+    parseDateFlexible, parsePackagesText, parseReleaseParagraph, parseMultiRelease, siteFromName,
     parseTicketPaste, decideSection, parseSitesToken, FALLBACK_FIELD_ORDER, GRID_PASTE_ORDER, detectHeaderlessOrder, isStruckRow,
     parseDelimitedRows, parseTableText, cleanCell, mapHeaderRow, looksLikeHeader,
   };

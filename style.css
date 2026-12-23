@@ -1249,3 +1249,20 @@ body.room-guest #addGridRowBtn,
 body.room-guest .xl-bar [data-act="insert"],
 body.room-guest .xl-bar [data-act="delete"],
 body.room-guest .excel-row-remove { display: none !important; }
+
+/* Sites card: one compact row */
+.sites-card { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
+.sites-card h2 { margin: 0; }
+.sites-card .chip-group { margin: 0; }
+
+/* Site tabs (one per ticked site) + single release-note paste box */
+.all-note-zone { margin: 0 0 14px; }
+.all-note-hint { font-weight: 400; color: var(--text-muted); font-size: 12px; text-transform: none; letter-spacing: 0; }
+.site-tabs { display: flex; gap: 6px; margin: 0 0 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.site-tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 10px 10px 0 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; margin-bottom: -1px; }
+.site-tab:hover { background: var(--accent-light); color: var(--accent-dark); }
+.site-tab.is-active { background: var(--accent-light); color: var(--accent-dark); font-weight: 600; border-color: var(--border); border-bottom: 1px solid var(--accent-light); }
+.tab-dot { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; display: inline-block; }
+.tab-dot.is-ok { background: var(--ok); }
+.tab-dot.is-missing { background: #e0a800; }
+.site-detail-card > h3, .site-detail-card > .paste-zone { display: none; }
