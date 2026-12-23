@@ -1266,3 +1266,22 @@ body.room-guest .excel-row-remove { display: none !important; }
 .tab-dot.is-ok { background: var(--ok); }
 .tab-dot.is-missing { background: #e0a800; }
 .site-detail-card > h3, .site-detail-card > .paste-zone { display: none; }
+
+/* Sections 4-9 fold to one line; the heading badge carries the count. */
+.collapsible-section .section-collapsed-summary { display: none !important; }
+.sec-badge {
+  display: inline-block; margin-left: 10px; padding: 1px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: #eef1f4; color: var(--text-muted); vertical-align: middle;
+}
+.sec-badge.is-filled { background: var(--accent-light); color: var(--accent-dark); }
+.sec-badge.has-warn { background: #fff4d6; color: #8a6100; }
+.sec-badge.has-warn::before { content: "\26A0  "; }
+
+/* One-line readiness check above the Generate button. */
+.readiness { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ready-chip {
+  border: 1px solid #e0a800; background: #fff9e6; color: #6b4e00; border-radius: 999px;
+  padding: 3px 12px; font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.ready-chip:hover { background: #fff1c2; }
+.ready-ok { color: var(--ok); font-weight: 600; font-size: 14px; }

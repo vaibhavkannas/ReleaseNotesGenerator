@@ -935,6 +935,8 @@ document.addEventListener("DOMContentLoaded", () => {
   detailCards.addEventListener("input", refreshSiteTabDots);
   detailCards.addEventListener("change", refreshSiteTabDots);
   updateAllSectionCollapseStates();
+  const readyPanel = document.getElementById("readinessPanel");
+  if (readyPanel) readyPanel.addEventListener("click", onReadinessClick);
   loadRememberedTemplateIfAny();
 
   document.querySelectorAll("[data-add]").forEach(btn => {
@@ -1578,11 +1580,18 @@ const SECTION_EMPTY_FALLBACK = {
 // Collapse state per section follows the person's last explicit choice
 // (data-user-pref: "expanded" | "collapsed") once they've made one; before
 // that, it defaults to collapsed-when-empty / expanded-when-it-has-tickets.
-function applySectionCollapse(section, hasContent, emptyText, contentText) {
+function applySectionCollapse(section, hasContent, emptyText, contentText, badgeText) {
   const summaryEl = section.querySelector(".section-collapsed-summary");
   if (summaryEl) summaryEl.textContent = hasContent ? contentText : emptyText;
-  const pref = section.dataset.userPref;
-  const shouldCollapse = pref === "expanded" ? false : pref === "collapsed" ? true : !hasContent;
+  // Folded by default: the badge in the heading carries the count, and the
+  // user opens a section only when they want to look at or edit it.
+  const shouldCollapse = section.dataset.userPref !== "expanded";
+  let badge = section.querySelector(".sec-badge");
+  if (!badge) {
+    const h2 = section.querySelector(".section-head h2");
+    if (h2) { badge = document.createElement("span"); badge.className = "sec-badge"; h2.appendChild(badge); }
+  }
+  if (badge) { badge.textContent = badgeText; badge.classList.toggle("is-filled", hasContent); }
   section.classList.toggle("collapsed", shouldCollapse);
   const labelEl = section.querySelector(".toggle-label");
   if (labelEl) labelEl.textContent = shouldCollapse ? "Show" : "Hide";
@@ -1596,7 +1605,8 @@ function updateSectionCollapseState(sectionKey) {
     section,
     count > 0,
     `Empty → automatically reads "${SECTION_EMPTY_FALLBACK[sectionKey]}". Click to expand and add one manually.`,
-    `${count} ticket${count === 1 ? "" : "s"} added — click to expand/collapse.`
+    `${count} ticket${count === 1 ? "" : "s"} added — click to expand/collapse.`,
+    count > 0 ? `${count} ticket${count === 1 ? "" : "s"}` : "empty"
   );
 }
 
@@ -1623,13 +1633,22 @@ function updateSimpleSectionCollapseState(sectionKey) {
     section,
     simpleSectionHasContent(sectionKey),
     `Nothing filled in — usually left as "NA". Click to expand and fill in details.`,
-    `Filled in — click to expand/collapse.`
+    `Filled in — click to expand/collapse.`,
+    simpleSectionHasContent(sectionKey) ? "filled" : "NA"
   );
 }
 
 function updateAllSectionCollapseStates() {
   Object.keys(SECTION_CONFIG).forEach(updateSectionCollapseState);
   Object.keys(SIMPLE_SECTION_FIELDS).forEach(updateSimpleSectionCollapseState);
+}
+
+function expandSectionOf(el) {
+  const sec = el && el.closest(".collapsible-section");
+  if (sec && sec.classList.contains("collapsed")) {
+    sec.dataset.userPref = "expanded";
+    updateSectionCollapseState(sec.dataset.section);
+  }
 }
 
 function toggleSectionCollapse(sectionKey) {
@@ -2452,6 +2471,7 @@ async function onGenerate() {
   if (untaggedRow) {
     showError('A ticket has no site selected under "Applies to" — fix the highlighted row before generating.');
     untaggedRow.classList.add("row-warning");
+    expandSectionOf(untaggedRow);
     untaggedRow.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
@@ -2668,7 +2688,11 @@ function clearFlag(rowEl) {
   if (msg) msg.remove();
 }
 
-function flagRow(rowEl, message) {
+let rowWarnings = [];
+let readinessItems = [];
+
+function flagRow(rowEl, message, cat) {
+  rowWarnings.push({ rowEl, cat: cat || "other" });
   rowEl.classList.add("row-warning");
   let msgEl = rowEl.querySelector(".row-warning-msg");
   if (!msgEl) {
@@ -2681,6 +2705,7 @@ function flagRow(rowEl, message) {
 }
 
 function validateForm() {
+  rowWarnings = [];
   document.querySelectorAll(".ticket-row").forEach(clearFlag);
 
   const selectedSites = new Set(getSelectedSites());
@@ -2691,7 +2716,7 @@ function validateForm() {
     if (!hasContent) return; // don't warn on freshly-added empty rows
     const checked = rowEl.querySelectorAll("[data-site-tags] input:checked").length;
     if (checked === 0) {
-      flagRow(rowEl, "Not tagged to any site — won't appear in any generated file.");
+      flagRow(rowEl, "Not tagged to any site — won't appear in any generated file.", "untagged");
     }
     const missingSelects = [];
     const prioritySel = rowEl.querySelector('[data-field="priority"]');
@@ -2699,7 +2724,7 @@ function validateForm() {
     const datafixSel = rowEl.querySelector('[data-field="datafix"]');
     if (datafixSel && !datafixSel.value) missingSelects.push("Datafix");
     if (missingSelects.length) {
-      flagRow(rowEl, `${missingSelects.join(" and ")} not selected.`);
+      flagRow(rowEl, `${missingSelects.join(" and ")} not selected.`, "missing");
     }
     // The pasted/imported data for this row may have mentioned a site that
     // isn't one of the release's currently-selected top-level sites (section
@@ -2710,7 +2735,7 @@ function validateForm() {
       try { parsedSites = JSON.parse(rowEl.dataset.parsedSites); } catch (e) { /* ignore malformed */ }
       const unselected = parsedSites.filter(s => !selectedSites.has(s));
       if (unselected.length) {
-        flagRow(rowEl, `Pasted data also mentioned ${unselected.join(", ")} — not selected as a release site above, so it won't be included there.`);
+        flagRow(rowEl, `Pasted data also mentioned ${unselected.join(", ")} — not selected as a release site above, so it won't be included there.`, "mention");
       }
     }
   });
@@ -2736,10 +2761,64 @@ function validateForm() {
         const parts = [];
         if (differentSections.length) parts.push(`also appears in: ${differentSections.join(", ")}`);
         if (sameSectionDupeCount) parts.push(`appears ${sameSectionDupeCount + 1} times within ${ownSection}`);
-        flagRow(rowEl, `${key} ${parts.join("; ")}`);
+        flagRow(rowEl, `${key} ${parts.join("; ")}`, "dup");
       });
     }
   });
+  refreshSectionWarnBadges();
+  renderReadiness();
+}
+
+function refreshSectionWarnBadges() {
+  document.querySelectorAll(".collapsible-section[data-section]").forEach(sec => {
+    const badge = sec.querySelector(".sec-badge");
+    if (badge) badge.classList.toggle("has-warn", !!sec.querySelector(".ticket-row.row-warning"));
+  });
+}
+
+function renderReadiness() {
+  const panel = document.getElementById("readinessPanel");
+  if (!panel) return;
+  const sites = getSelectedSites();
+  readinessItems = [];
+  if (!sites.length) { panel.innerHTML = ""; return; }
+  const FIELDS = [["cdVersion", "release version"], ["productVersion", "product version"], ["fxVersion", "FX version"], ["releaseDate", "release date"]];
+  sites.forEach(site => {
+    const card = document.querySelector(`[data-site-card][data-site="${site}"]`);
+    if (!card) return;
+    const empty = f => { const el = card.querySelector(`[data-field="${f}"]`); return !(el && el.value.trim()); };
+    const miss = FIELDS.filter(([f]) => empty(f));
+    if (site === CROSS_SITE_SITE && empty("crossSite")) miss.push(["crossSite", "Cross-Site"]);
+    if (miss.length) readinessItems.push({ text: `${site}: ${miss.map(m => m[1]).join(", ")} missing`, site, field: miss[0][0] });
+  });
+  const LABELS = {
+    untagged: n => `${n} ticket${n === 1 ? "" : "s"} not tagged to a site`,
+    missing: n => `${n} ticket${n === 1 ? "" : "s"} missing Priority or Datafix`,
+    mention: n => `${n} ticket${n === 1 ? "" : "s"} mention a site that isn't ticked`,
+    dup: n => `${n} duplicate ticket row${n === 1 ? "" : "s"}`,
+  };
+  Object.keys(LABELS).forEach(cat => {
+    const rows = [...new Set(rowWarnings.filter(w => w.cat === cat).map(w => w.rowEl))];
+    if (rows.length) readinessItems.push({ text: LABELS[cat](rows.length), row: rows[0] });
+  });
+  panel.innerHTML = readinessItems.length
+    ? readinessItems.map((it, i) => `<button type="button" class="ready-chip" data-ready="${i}">⚠ ${escapeHtml(it.text)}</button>`).join("")
+    : '<span class="ready-ok">✓ Ready to generate</span>';
+}
+
+function onReadinessClick(e) {
+  const btn = e.target.closest("[data-ready]");
+  if (!btn) return;
+  const it = readinessItems[Number(btn.dataset.ready)];
+  if (!it) return;
+  if (it.row) {
+    expandSectionOf(it.row);
+    it.row.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else {
+    setActiveSiteTab(it.site);
+    const card = document.querySelector(`[data-site-card][data-site="${it.site}"]`);
+    highlightAndFocusField(card && card.querySelector(`[data-field="${it.field}"]`));
+  }
 }
 
 // ---------- Reset ----------
