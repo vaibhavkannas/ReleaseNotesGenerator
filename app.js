@@ -393,7 +393,9 @@ function jiraFetchBookmarklet(appUrl) {
   function pickFtc(atts) {
     var x = atts.filter(function (a) { return /\.xls[xm]$/i.test(a.filename || ""); });
     var named = x.filter(function (a) { return /ftc|(^|[^a-z])test|evidence|\btc\b|scenario/i.test(a.filename || ""); });
-    var list = named.length ? named : (x.length === 1 ? x : []);
+    // Only files named like test cases count. A lone workbook with another name
+    // (a config sheet, a schema report) is not an FTC, and reading it gives wrong counts.
+    var list = named;
     list.sort(function (a, b) { return String(b.created || "").localeCompare(String(a.created || "")); });
     return list.slice(0, 3);
   }
