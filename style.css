@@ -1353,3 +1353,9 @@ body:not(.room-guest) .side-rail { padding: 2px; }
 .side-card .room-count { display: none; }
 .side-card .room-status { font-size: 12px; flex-basis: 100%; }
 .side-card .room-people { margin: 4px 0; }
+
+/* Cards never shrink below their content (this caused the overlap); drop the long hint */
+.side-rail > *, .side-top, .side-card { flex-shrink: 0; }
+.side-card .room-card-hint { display: none !important; }
+.side-card .room-card-head .room-count, .side-card #roomCount { display: none !important; }
+.side-card .room-people:empty { display: none; }
