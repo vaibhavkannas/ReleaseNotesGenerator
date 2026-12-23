@@ -1019,6 +1019,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("generateBtn").addEventListener("click", onGenerate);
   document.getElementById("downloadAllBtn").addEventListener("click", onDownloadAll);
+  document.getElementById("filesTrayClose").addEventListener("click", () => document.getElementById("filesTray").classList.add("hidden"));
 
   // Draft save/load/reset
   document.getElementById("saveDraftBtn").addEventListener("click", onSaveDraft);
@@ -2659,6 +2660,7 @@ function renderGeneratedFilesPanel(files) {
   const panel = document.getElementById("generatedFilesPanel");
   panel.innerHTML = "";
   panel.classList.remove("hidden");
+  document.getElementById("filesTray").classList.remove("hidden");
   files.forEach(f => {
     const row = document.createElement("div");
     row.className = "generated-file-row";
@@ -2679,6 +2681,7 @@ function clearGeneratedFilesPanel() {
   const panel = document.getElementById("generatedFilesPanel");
   panel.innerHTML = "";
   panel.classList.add("hidden");
+  document.getElementById("filesTray").classList.add("hidden");
   document.getElementById("downloadAllBtn").classList.add("hidden");
 }
 
