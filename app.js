@@ -349,11 +349,25 @@ function jiraFetchBookmarklet(appUrl) {
     tell(msg, done, total);
   }
   // Tell the app tab how far we are, so it can show progress while it waits.
-  function tell(msg, done, total) {
+  // Nothing came back. A signed-out Jira answers a search with 200 and an empty
+  // list (no error), so check who is signed in before blaming the search.
+  function nothingFound() {
+    return fetch(base + "/rest/api/3/myself", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok; }, function () { return true; })
+      .then(function (signedIn) {
+        var msg = signedIn
+          ? "No tickets matched this search. Check the fix version, keys or JQL and try again."
+          : "You are not signed in to Jira in this browser, so no tickets came back. Sign in, then click the bookmark again.";
+        if (!prog) progress(msg); else prog.textContent = msg;
+        prog.style.background = "#bf2600";
+        tell(msg, 0, 0, true);
+      });
+  }
+  function tell(msg, done, total, fail) {
     if (!appWin) return;
     var o = "*";
     try { o = new URL(appUrl).origin; if (o === "null") o = "*"; } catch (e) { o = "*"; }
-    try { appWin.postMessage({ type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0 }, o); } catch (e) {}
+    try { appWin.postMessage({ type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail }, o); } catch (e) {}
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
   var ID_RE = /^(sl no|sr no|s no|serial no|serial number|scenario|scenario (no|id|number)|test (case|scenario)|test (case|scenario) (no|id|number)|tc|tc (no|id|number)|case (no|id|number))$/;
@@ -530,8 +544,10 @@ function jiraFetchBookmarklet(appUrl) {
   }
   progress("Connecting to Jira...");
   loadExtras().then(function () { return page(""); }).then(function () {
+    if (!items.length) return nothingFound().then(function () { return "empty"; });
     return ftcPhase().catch(function (e) { ftc.failed++; if (!ftc.err) ftc.err = e.message; });
-  }).then(function () {
+  }).then(function (r) {
+    if (!items.length) return;
     var head = ["Issue Type", "Issue Key", "Summary", "Priority"];
     groups.forEach(function (g) { if (g.ids.length) head.push(g.label); });
     if (ftc.counted) head.push("# Test Cases", "# Passed", "# Failed");
@@ -597,6 +613,12 @@ function onJiraMessage(ev) {
     if (!/\.atlassian\.net$/.test(h)) return;
     const total = Number(d.total) || 0, done = Math.min(Number(d.done) || 0, total);
     const bar = total ? " " + "▰".repeat(Math.round(done / total * 10)) + "▱".repeat(10 - Math.round(done / total * 10)) : "";
+    if (d.fail) {
+      // The Jira tab found nothing to send: say why and stop waiting.
+      clearTimeout(window.__jiraWaitTimer);
+      showJiraWait("⚠ " + d.msg.slice(0, 200));
+      return;
+    }
     showJiraWait("⏳ " + d.msg.slice(0, 120) + bar);
     clearTimeout(window.__jiraWaitTimer);
     window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
