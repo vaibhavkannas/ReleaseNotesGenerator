@@ -1374,3 +1374,6 @@ body:not(.room-guest) .side-rail { padding: 2px; }
 .app-header .room-people[hidden] { display: none; }
 .app-header .guest-head .btn { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.4); color: #fff; }
 .app-header .guest-head .btn:hover { background: rgba(255,255,255,.25); }
+
+/* Link box is only a copy fallback: never show it, Copy link is enough */
+.side-card .room-card .room-card-link input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; padding: 0; border: 0; }
