@@ -623,6 +623,8 @@ function jiraSetupState(done) {
   if (ready) ready.hidden = !done;
 }
 function jiraImported(count) {
+  const jd = document.getElementById("jiraImport");
+  if (jd) jd.open = false;
   try { localStorage.setItem("frng_jira_ok", "1"); } catch (e) {}
   jiraSetupState(true);
   const st = document.getElementById("jiraStatus");
@@ -920,6 +922,15 @@ document.addEventListener("DOMContentLoaded", () => {
   Object.keys(SECTION_CONFIG).forEach(refreshSiteTagsForSection);
   updateSiteDetailVisibility();
   document.getElementById("parseAllBtn").addEventListener("click", onParseAllNote);
+  // Jira panel: folded by default once the bookmark is set up; remembers the person's own choice.
+  (function () {
+    const d = document.getElementById("jiraImport");
+    if (!d) return;
+    let pref = null, ok = false;
+    try { pref = localStorage.getItem("frng_jira_open"); ok = localStorage.getItem("frng_jira_ok") === "1"; } catch (e) {}
+    d.open = pref === "1" || (pref === null && !ok);
+    d.addEventListener("toggle", () => { try { localStorage.setItem("frng_jira_open", d.open ? "1" : "0"); } catch (e) {} });
+  })();
   const detailCards = document.getElementById("siteDetailCards");
   detailCards.addEventListener("input", refreshSiteTabDots);
   detailCards.addEventListener("change", refreshSiteTabDots);
