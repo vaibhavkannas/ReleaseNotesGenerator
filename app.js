@@ -858,7 +858,8 @@ function applyJiraTypeRules(rows) {
       let type = "";
       if (/\bRBS\b/i.test(summary)) type = "RBS";
       else if (/\bEB[CS]\b/i.test(summary)) type = "EBC";
-      if (type || /\bconfig(uration)?\b/i.test(summary)) {
+      if (!type && (/\bconfig(uration)?\b/i.test(summary) || /\bapproach\b/i.test(summary))) type = "Config Approach";
+      if (type) {
         section = SECTION_LABELS.bizconfig;
         if (type && !rec[typeIdx]) rec[typeIdx] = type;
       } else {
@@ -2241,6 +2242,14 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
   const docPath = "word/document.xml";
   let xml = await zip.file(docPath).async("string");
 
+  // When Core already carries an RBS ticket, the other sites do not repeat
+  // "No RBS Impact": that note is dropped and the empty table says NA.
+  const coreHasRbs = sections.bizconfig.some(r => r.sites.includes("Core") && (r.data.type || "").trim().toLowerCase() === "rbs");
+  const skipRbsNote = coreHasRbs && site !== "Core";
+  if (skipRbsNote) {
+    const a = xml.indexOf("<!--BLOCK:BIZCONFIG:NA_START-->"), z = xml.indexOf("<!--BLOCK:BIZCONFIG:NA_END-->");
+    if (a !== -1 && z > a) xml = xml.slice(0, a) + xml.slice(a, z).split("No RBS Impact").join("NA") + xml.slice(z);
+  }
   Object.keys(SECTION_CONFIG).forEach(sectionKey => {
     const cfg = SECTION_CONFIG[sectionKey];
     const allRows = sections[sectionKey];
@@ -2260,7 +2269,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
   // rather than replacing it -- and should NOT appear when there are no
   // tickets at all (the NA block already says "No RBS Impact" by itself in
   // that case) or when an RBS ticket genuinely is present.
-  xml = applyBizConfigRbsNote(xml, sections.bizconfig.filter(r => r.sites.includes(site)));
+  xml = applyBizConfigRbsNote(xml, skipRbsNote ? [] : sections.bizconfig.filter(r => r.sites.includes(site)));
   xml = applyCrossSiteBlocks(xml, site);
 
   const version = splitVersion(siteValues.cdVersionRaw);
@@ -2533,7 +2542,8 @@ function collectAllTicketsForTsr() {
         numTestCases: r.data.numTestCases || "",
         testCasesPassed: r.data.testCasesPassed || "",
         testCasesFailed: r.data.testCasesFailed || "",
-        comments: r.data.comments || "",
+        // notes the app adds about FTC files are for the person, not for the report
+        comments: /^\s*(FTC attached but could not be read|No FTC attached)\s*$/i.test(r.data.comments || "") ? "" : (r.data.comments || ""),
       });
     });
   });
