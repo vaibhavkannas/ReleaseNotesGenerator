@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=85" />
+<link rel="stylesheet" href="style.css?v=86" />
 </head>
 <body>
 <div class="app">
@@ -17,6 +17,15 @@
           <h1>FOCUS Release Notes Generator</h1>
           <p class="subtitle">Add your release details and tickets — get release notes docx files back.</p>
         </div>
+      </div>
+      <div id="guestBar" class="guest-card" hidden>
+        <div class="guest-head">
+          <div id="guestRelease" class="guest-chips" aria-label="Release"></div>
+          <span id="guestCount" class="room-count"></span>
+          <span id="guestStatus" class="room-status"></span>
+          <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
+        </div>
+        <div id="guestPeople" class="room-people" hidden></div>
       </div>
       <div class="template-status">
         <span id="templateStatus"><span class="dot dot-ok"></span><span>Using bundled template</span></span>
@@ -90,17 +99,6 @@
           <p class="hint jira-note">Fills Issue Type, Key, Summary, Priority, Datafix, BA SPOC, Applies To, test counts from the FTC file, and the fix version. Nothing leaves your browser; no token is used.</p>
         </div>
       </details>
-      <div id="guestBar" class="guest-card" hidden>
-        <div class="guest-head">
-          <h2>Fill in your ticket details</h2>
-          <div id="guestRelease" class="guest-chips" aria-label="Release"></div>
-          <span id="guestCount" class="room-count"></span>
-          <span id="guestStatus" class="room-status"></span>
-          <button type="button" id="roomLeaveBtn" class="btn btn-secondary btn-sm">Leave</button>
-        </div>
-        <div id="guestPeople" class="room-people" hidden></div>
-      </div>
-
       <div id="guestState" class="guest-state" hidden>
         <h2 id="guestStateTitle"></h2>
         <p id="guestStateText"></p>
@@ -518,10 +516,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=85"></script>
-<script src="app.js?v=85"></script>
-<script src="excel-grid.js?v=85"></script>
-<script src="shared-room.js?v=85"></script>
-<script src="extras.js?v=85"></script>
+<script src="parsers.js?v=86"></script>
+<script src="app.js?v=86"></script>
+<script src="excel-grid.js?v=86"></script>
+<script src="shared-room.js?v=86"></script>
+<script src="extras.js?v=86"></script>
 </body>
 </html>

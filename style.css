@@ -1362,3 +1362,15 @@ body:not(.room-guest) .side-rail { padding: 2px; }
 
 .jira-wait { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 60; width: max-content; background: #1f2d3a; color: #fff; padding: 12px 20px; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.28); font-size: 14px; max-width: min(560px, 92vw); text-align: center; animation: jiraPulse 1.6s ease-in-out infinite; }
 @keyframes jiraPulse { 50% { box-shadow: 0 8px 28px rgba(21,96,130,.55); } }
+
+/* Guest: sheet info lives in the top title band */
+.app-header .guest-card { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0 0 0 auto; color: #fff; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; flex: 1 1 380px; justify-content: flex-end; }
+.app-header .guest-card[hidden] { display: none !important; }
+.app-header .guest-head { gap: 10px 14px; justify-content: flex-end; }
+.app-header .guest-head .room-count, .app-header .guest-head .room-status { margin: 0; color: #dcecf4; font-size: 13px; }
+.app-header .guest-chip { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.3); color: #fff; padding: 4px 10px; }
+.app-header .guest-head .guest-chips { gap: 6px; }
+.app-header .room-people { margin: 0; justify-content: flex-end; }
+.app-header .room-people[hidden] { display: none; }
+.app-header .guest-head .btn { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.4); color: #fff; }
+.app-header .guest-head .btn:hover { background: rgba(255,255,255,.25); }
