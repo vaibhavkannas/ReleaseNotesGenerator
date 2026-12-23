@@ -1435,48 +1435,8 @@ function buildSiteDetailCards() {
       pasteDetailsTextarea.select();
     });
 
-    card.querySelector("[data-generate-chat]").addEventListener("click", () => {
-      const text = buildChatMessageText(site);
-      card.querySelector("[data-chat-output-wrap]").classList.remove("hidden");
-      card.querySelector("[data-chat-output]").value = text;
-    });
-    card.querySelector("[data-copy-chat]").addEventListener("click", async () => {
-      const out = card.querySelector("[data-chat-output]");
-      const statusEl = card.querySelector("[data-copy-status]");
-      try {
-        await navigator.clipboard.writeText(out.value);
-      } catch (e) {
-        out.removeAttribute("readonly");
-        out.select();
-        document.execCommand("copy");
-        out.setAttribute("readonly", "readonly");
-      }
-      statusEl.className = "status-msg ok";
-      statusEl.textContent = "Copied!";
-    });
-
     container.appendChild(node);
   });
-}
-
-function buildChatMessageText(site) {
-  const v = getSiteFormValues(site);
-  const lines = [];
-  lines.push(`Release Version : ${v.cdVersionRaw || "—"}`);
-  lines.push(`Product Version : ${v.productVersion || "—"}`);
-  lines.push(`Fx Version : ${v.fxVersion || "—"}`);
-  lines.push(`Release date - ${v.releaseDateIso ? formatDateLong(v.releaseDateIso) : "—"}`);
-  lines.push(`Hotfix - ${v.hotfix || "No"}`);
-  if (site === CROSS_SITE_SITE) lines.push(`Cross-Site (Core) - ${v.crossSite || "—"}`);
-  lines.push(`Type - ${v.releaseType || "Full Release"}`);
-
-  const yesPkgs = RRP_PACKAGES.filter(p => v.rrp[p.key] === "Yes").map(p => p.label);
-  const noPkgs = RRP_PACKAGES.filter(p => v.rrp[p.key] !== "Yes").map(p => p.label);
-  if (yesPkgs.length === 0) lines.push(`Packages - all No`);
-  else if (noPkgs.length === 0) lines.push(`Packages - all Yes`);
-  else lines.push(`Packages - ${yesPkgs.join(", ")} are yes, rest no`);
-
-  return lines.join("\n").trim();
 }
 
 function applyParsedReleaseDetails(card, parsed) {
@@ -2832,8 +2792,6 @@ function onResetAll() {
       if (sel) sel.checked = false;
     });
     card.querySelectorAll(".auto-filled").forEach(el => el.classList.remove("auto-filled"));
-    const chatOut = card.querySelector("[data-chat-output]");
-    if (chatOut) chatOut.value = "";
   });
 
   Object.keys(SECTION_CONFIG).forEach(sec => {

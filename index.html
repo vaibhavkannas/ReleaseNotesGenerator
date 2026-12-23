@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=74" />
+<link rel="stylesheet" href="style.css?v=75" />
 </head>
 <body>
 <div class="app">
@@ -163,7 +163,7 @@
               <input type="file" id="uploadGridInput" accept=".xlsx" hidden>
               <button type="button" id="xlHelpBtn" hidden>⌨ Keyboard shortcuts</button>
               <label class="xl-toggle" title="Spreadsheet-style editing for the grid. Off = plain grid."><input type="checkbox" id="xlModeToggle" checked> Excel mode</label>
-              <button type="button" id="clearGridBtn" class="danger">🧹 Clear grid</button>
+              <button type="button" id="clearGridBtn" class="danger" title="Wipes this grid only. Sections 4–8 stay as they are.">🧹 Clear grid</button>
             </div>
           </details>
           <span id="copyTicketTemplateStatus" class="status-msg"></span>
@@ -211,22 +211,18 @@
         </div>
         <div class="paste-actions parse-bar">
           <button type="button" id="parseBtn" class="btn btn-primary">Parse &amp; add to sections</button>
-          <button type="button" id="clearTicketsBtn" class="btn btn-secondary btn-sm btn-danger-outline">🗑️ Clear parsed tickets</button>
+          <button type="button" id="clearTicketsBtn" class="btn btn-secondary btn-sm btn-danger-outline" title="Empties sections 4–8 only. This grid stays, so you can fix and re-parse.">🗑️ Clear parsed tickets</button>
           <span id="roomChangeNote" class="room-change-note" hidden></span>
           <span id="pasteStatus" class="status-msg"></span>
           <span id="gridNeedsInput" class="status-msg grid-needs-input"></span>
         </div>
       </div>
-      <p class="hint" style="margin-top:10px; margin-bottom:0;">
-        "Clear parsed tickets" empties sections 4–8 below but leaves this grid exactly as it is, so you can fix
-        something and re-parse without retyping. "Clear grid" wipes this grid but leaves sections 4–8 alone.
-      </p>
     </section>
 
     <!-- Business Configuration -->
     <section class="card collapsible-section" data-section="bizconfig">
       <div class="section-head">
-        <h2><span class="step-num">4</span>Business Configuration <span class="col-note">(RBS / EBC)</span></h2>
+        <h2><span class="step-num">4</span>Business Configuration <span class="col-note">(RBS / EBC · empty reads "No RBS Impact")</span></h2>
         <div class="section-head-actions">
           <button type="button" class="btn-toggle-section" data-toggle="bizconfig" title="Expand / collapse" aria-label="Expand or collapse this section">
             <span class="chevron">▾</span><span class="toggle-label">Show</span>
@@ -236,7 +232,6 @@
       </div>
       <p class="section-collapsed-summary" data-collapsed-summary="bizconfig"></p>
       <div class="section-body" data-section-body="bizconfig">
-        <p class="hint">Empty → automatically reads <strong>"No RBS Impact"</strong>.</p>
         <div class="rows" id="bizconfig-rows"></div>
       </div>
       <template id="row-tpl-bizconfig">
@@ -265,7 +260,7 @@
     <!-- Requirements -->
     <section class="card collapsible-section" data-section="req">
       <div class="section-head">
-        <h2><span class="step-num">5</span>Requirements</h2>
+        <h2><span class="step-num">5</span>Requirements <span class="col-note">(empty reads "NA")</span></h2>
         <div class="section-head-actions">
           <button type="button" class="btn-toggle-section" data-toggle="req" title="Expand / collapse" aria-label="Expand or collapse this section">
             <span class="chevron">▾</span><span class="toggle-label">Show</span>
@@ -275,7 +270,6 @@
       </div>
       <p class="section-collapsed-summary" data-collapsed-summary="req"></p>
       <div class="section-body" data-section-body="req">
-        <p class="hint">Empty → automatically reads <strong>"NA"</strong>.</p>
         <div class="rows" id="req-rows"></div>
       </div>
       <template id="row-tpl-req">
@@ -331,7 +325,7 @@
     <!-- Tasks Completed -->
     <section class="card collapsible-section" data-section="tasks">
       <div class="section-head">
-        <h2><span class="step-num">7</span>Tasks Completed</h2>
+        <h2><span class="step-num">7</span>Tasks Completed <span class="col-note">(empty reads "NA")</span></h2>
         <div class="section-head-actions">
           <button type="button" class="btn-toggle-section" data-toggle="tasks" title="Expand / collapse" aria-label="Expand or collapse this section">
             <span class="chevron">▾</span><span class="toggle-label">Show</span>
@@ -341,7 +335,6 @@
       </div>
       <p class="section-collapsed-summary" data-collapsed-summary="tasks"></p>
       <div class="section-body" data-section-body="tasks">
-        <p class="hint">Empty → automatically reads <strong>"NA"</strong>.</p>
         <div class="rows" id="tasks-rows"></div>
       </div>
       <template id="row-tpl-tasks">
@@ -375,7 +368,7 @@
     <!-- Code Drop Defects -->
     <section class="card collapsible-section" data-section="cdd">
       <div class="section-head">
-        <h2><span class="step-num">8</span>Code Drop Defects</h2>
+        <h2><span class="step-num">8</span>Code Drop Defects <span class="col-note">(empty reads "NA")</span></h2>
         <div class="section-head-actions">
           <button type="button" class="btn-toggle-section" data-toggle="cdd" title="Expand / collapse" aria-label="Expand or collapse this section">
             <span class="chevron">▾</span><span class="toggle-label">Show</span>
@@ -385,7 +378,6 @@
       </div>
       <p class="section-collapsed-summary" data-collapsed-summary="cdd"></p>
       <div class="section-body" data-section-body="cdd">
-        <p class="hint">Empty → automatically reads <strong>"NA"</strong>.</p>
         <div class="rows" id="cdd-rows"></div>
       </div>
       <template id="row-tpl-cdd">
@@ -474,8 +466,6 @@
         <span class="status-msg" data-parse-status></span>
       </div>
     </div>
-    <div class="derived-fields-label">Here's what we found — please double-check before generating</div>
-    <p class="hint" style="margin-top:-4px;"><span class="required-mark">*</span> required to generate this site's docx</p>
     <div class="grid grid-3">
       <div class="field">
         <label>Release / CodeDrop version <span class="required-mark">*</span></label>
@@ -519,26 +509,15 @@
       </div>
     </div>
     <div class="rrp-grid grid grid-3" data-rrp-grid></div>
-
-    <div class="chat-message-block">
-      <button type="button" class="btn btn-secondary btn-sm" data-generate-chat>📋 Copy as message</button>
-      <div class="chat-message-output hidden" data-chat-output-wrap>
-        <textarea class="paste-area paste-area-small" data-chat-output readonly></textarea>
-        <div class="paste-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-copy-chat>Copy to clipboard</button>
-          <span class="status-msg" data-copy-status></span>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=74"></script>
-<script src="app.js?v=74"></script>
-<script src="excel-grid.js?v=74"></script>
-<script src="shared-room.js?v=74"></script>
-<script src="extras.js?v=74"></script>
+<script src="parsers.js?v=75"></script>
+<script src="app.js?v=75"></script>
+<script src="excel-grid.js?v=75"></script>
+<script src="shared-room.js?v=75"></script>
+<script src="extras.js?v=75"></script>
 </body>
 </html>
