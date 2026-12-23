@@ -541,6 +541,7 @@ function jiraFetchBookmarklet(appUrl) {
   function showBox(text, note) {
     var old = document.getElementById("frng-jira-box");
     if (old) old.remove();
+    if (prog) { prog.remove(); prog = null; }
     var box = document.createElement("div");
     box.id = "frng-jira-box";
     box.style.cssText = "position:fixed;top:20px;right:20px;z-index:2147483647;width:440px;background:#fff;color:#172b4d;border:2px solid #0052cc;border-radius:8px;padding:14px;font:14px Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)";
@@ -588,7 +589,6 @@ function jiraFetchBookmarklet(appUrl) {
     else note = "No FTC .xlsx attachment found, so test counts were not filled.";
     var vnames = Object.keys(versions).sort(function (a, b) { return versions[b].n - versions[a].n; });
     var release = vnames.length ? { name: vnames[0], date: versions[vnames[0]].date, distinct: vnames.length } : null;
-    if (prog) { prog.textContent = note; setTimeout(function () { if (prog) prog.remove(); }, 6000); }
     var fallback = "Could not reach the app tab. Copy, then paste into the grid in Release Notes Generator.";
     if (!appWin) { showBox(text, fallback); return; }
     var origin = "*";
@@ -598,9 +598,13 @@ function jiraFetchBookmarklet(appUrl) {
       if (!ev.data || ev.data.type !== "frng-jira-ack" || acked) return;
       acked = true;
       tellStop = true;
-      prog = null;
-      progress("✔ " + rows.length + " ticket" + (rows.length === 1 ? "" : "s") + " sent to Release Notes Generator. Switch back to that tab.");
-      if (prog) { prog.style.background = "#1d6f42"; var p2 = prog; setTimeout(function () { p2.remove(); }, 12000); }
+      // one box only: turn the "Sending..." box into the "sent" box, then remove it
+      var doneMsg = "✔ " + rows.length + " ticket" + (rows.length === 1 ? "" : "s") + " sent to Release Notes Generator. Switch back to that tab.";
+      if (!prog) { prog = document.createElement("div"); prog.style.cssText = "position:fixed;top:20px;right:20px;z-index:2147483647;color:#fff;border-radius:6px;padding:10px 14px;font:14px Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)"; document.body.appendChild(prog); }
+      prog.textContent = doneMsg;
+      prog.style.background = "#1d6f42";
+      var p2 = prog; prog = null;
+      setTimeout(function () { p2.remove(); }, 12000);
       try { appWin.focus(); } catch (e) {}
     });
     progress("Sending " + rows.length + " tickets to Release Notes Generator...", rows.length, rows.length);
