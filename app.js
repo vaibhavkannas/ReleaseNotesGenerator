@@ -392,7 +392,7 @@ function jiraFetchBookmarklet(appUrl) {
   var SKIP_SHEET = /defect|bug|summary|cover|instruction|legend|history|revision|change log|read ?me/i;
   function pickFtc(atts) {
     var x = atts.filter(function (a) { return /\.xls[xm]$/i.test(a.filename || ""); });
-    var named = x.filter(function (a) { return /ftc|(^|[^a-z])test|evidence|\btc\b|scenario/i.test(a.filename || ""); });
+    var named = x.filter(function (a) { return /ftc|(^|[^a-z])test|evidence|\btc\b/i.test(a.filename || ""); });
     // Only files named like test cases count. A lone workbook with another name
     // (a config sheet, a schema report) is not an FTC, and reading it gives wrong counts.
     var list = named;
