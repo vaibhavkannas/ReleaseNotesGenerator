@@ -1359,3 +1359,6 @@ body:not(.room-guest) .side-rail { padding: 2px; }
 .side-card .room-card-hint { display: none !important; }
 .side-card .room-card-head .room-count, .side-card #roomCount { display: none !important; }
 .side-card .room-people:empty { display: none; }
+
+.jira-wait { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 60; width: max-content; background: #1f2d3a; color: #fff; padding: 12px 20px; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.28); font-size: 14px; max-width: min(560px, 92vw); text-align: center; animation: jiraPulse 1.6s ease-in-out infinite; }
+@keyframes jiraPulse { 50% { box-shadow: 0 8px 28px rgba(21,96,130,.55); } }

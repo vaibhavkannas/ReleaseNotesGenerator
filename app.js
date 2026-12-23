@@ -622,7 +622,19 @@ function jiraSetupState(done) {
   if (setup) setup.hidden = !!done;
   if (ready) ready.hidden = !done;
 }
+function showJiraWait(msg) {
+  let el = document.getElementById("jiraWait");
+  if (!el) { el = document.createElement("div"); el.id = "jiraWait"; el.className = "jira-wait"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = msg;
+}
+function hideJiraWait() {
+  clearTimeout(window.__jiraWaitTimer);
+  const el = document.getElementById("jiraWait");
+  if (el) el.remove();
+}
+
 function jiraImported(count) {
+  hideJiraWait();
   const jd = document.getElementById("jiraImport");
   if (jd) jd.open = false;
   try { localStorage.setItem("frng_jira_ok", "1"); } catch (e) {}
@@ -930,6 +942,17 @@ document.addEventListener("DOMContentLoaded", () => {
     try { pref = localStorage.getItem("frng_jira_open"); ok = localStorage.getItem("frng_jira_ok") === "1"; } catch (e) {}
     d.open = pref === "1" || (pref === null && !ok);
     d.addEventListener("toggle", () => { try { localStorage.setItem("frng_jira_open", d.open ? "1" : "0"); } catch (e) {} });
+  })();
+  // Opened from a Jira tab by the bookmark: tickets are still being fetched there.
+  // Keep the Jira panel folded and show a clear "waiting" flash until they arrive.
+  (function () {
+    let fromJira = false;
+    try { fromJira = /\.atlassian\.net$/.test(new URL(document.referrer).hostname); } catch (e) {}
+    if (!fromJira || /room=/.test(location.hash)) return;
+    const d = document.getElementById("jiraImport");
+    if (d) d.open = false;
+    showJiraWait("⏳ Getting your tickets from Jira… this page fills in by itself. Keep it open.");
+    window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
   })();
   const detailCards = document.getElementById("siteDetailCards");
   detailCards.addEventListener("input", refreshSiteTabDots);
