@@ -363,11 +363,28 @@ function jiraFetchBookmarklet(appUrl) {
         tell(msg, 0, 0, true);
       });
   }
-  function tell(msg, done, total, fail) {
-    if (!appWin) return;
+  // The app tab is still loading when the first messages go out, and a message
+  // posted before its listener exists is lost. So keep the newest one and send it
+  // again every half second until the tickets are delivered (or 3 minutes pass).
+  var lastTell = null, tellTimer = null, tellStop = false;
+  function sendTell() {
+    if (!appWin || !lastTell) return;
     var o = "*";
     try { o = new URL(appUrl).origin; if (o === "null") o = "*"; } catch (e) { o = "*"; }
-    try { appWin.postMessage({ type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail }, o); } catch (e) {}
+    try { appWin.postMessage(lastTell, o); } catch (e) {}
+  }
+  function tell(msg, done, total, fail) {
+    if (!appWin || tellStop) return;
+    lastTell = { type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail };
+    sendTell();
+    if (!tellTimer) {
+      var n = 0;
+      tellTimer = setInterval(function () {
+        n++;
+        if (tellStop || n > 360) { clearInterval(tellTimer); return; }
+        sendTell();
+      }, 500);
+    }
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
   var ID_RE = /^(sl no|sr no|s no|serial no|serial number|scenario|scenario (no|id|number)|test (case|scenario)|test (case|scenario) (no|id|number)|tc|tc (no|id|number)|case (no|id|number))$/;
@@ -578,6 +595,7 @@ function jiraFetchBookmarklet(appUrl) {
     window.addEventListener("message", function (ev) {
       if (!ev.data || ev.data.type !== "frng-jira-ack" || acked) return;
       acked = true;
+      tellStop = true;
       prog = null;
       progress("✔ " + rows.length + " ticket" + (rows.length === 1 ? "" : "s") + " sent to Release Notes Generator. Switch back to that tab.");
       if (prog) { prog.style.background = "#1d6f42"; var p2 = prog; setTimeout(function () { p2.remove(); }, 12000); }
@@ -611,6 +629,8 @@ function onJiraMessage(ev) {
     let h = "";
     try { h = new URL(ev.origin).hostname; } catch (e) { return; }
     if (!/\.atlassian\.net$/.test(h)) return;
+    if (window.__jiraImported) return;
+    window.__jiraProgressSeen = true;
     const total = Number(d.total) || 0, done = Math.min(Number(d.done) || 0, total);
     const bar = total ? " " + "▰".repeat(Math.round(done / total * 10)) + "▱".repeat(10 - Math.round(done / total * 10)) : "";
     if (d.fail) {
@@ -1016,6 +1036,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const d = document.getElementById("jiraImport");
     if (d) d.open = false;
     showJiraWait("⏳ Getting your tickets from Jira… this page fills in by itself. Keep it open.");
+    // A bookmark saved before progress was added never reports it. Say so, so the
+    // person knows to add the bookmark again instead of wondering.
+    setTimeout(() => {
+      if (window.__jiraProgressSeen || window.__jiraImported) return;
+      showJiraWait("⏳ Still getting your tickets from Jira. No progress is coming from the Jira tab, so your bookmark is probably an old copy. After this import, drag the button in the Jira panel to your bookmarks bar again.");
+    }, 6000);
     window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
   })();
   const detailCards = document.getElementById("siteDetailCards");
