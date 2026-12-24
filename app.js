@@ -861,7 +861,7 @@ function saveAutoCells(o) {
 
 function mergeImportedRows(data) {
   const keyIdx = GRID_COLUMNS.indexOf("key");
-  const autoCols = ["targetSection", "subType", "datafix"].map(c => GRID_COLUMNS.indexOf(c));
+  const autoCols = ["targetSection", "subType", "datafix", "priority", "summary"].map(c => GRID_COLUMNS.indexOf(c));
   const auto = loadAutoCells();
   const cur = getGridRowsData();
   const byKey = new Map();
@@ -882,6 +882,7 @@ function mergeImportedRows(data) {
         else if (v && autoCols.includes(i) && auto[k] && auto[k][i] === have && have !== v) {
           // the import itself filled this cell last time: take the corrected value
           row[i] = v; cells++; changed = true;
+          (auto[k] = auto[k] || {})[i] = v;
         }
       });
       if (changed) updated++;
@@ -891,6 +892,7 @@ function mergeImportedRows(data) {
       added++;
     }
   });
+  saveAutoCells(auto);
   setGridRowsData(cur.filter(r => r.some(c => (c || "").trim())));
   return `Updated from Jira: ${added} new ticket(s) added, ${updated} existing ticket(s) had ${cells} cell(s) filled or corrected. Nothing you typed was changed.`;
 }
@@ -905,12 +907,12 @@ function applyJiraTypeRules(rows) {
   const sectionIdx = GRID_COLUMNS.indexOf("targetSection");
   const issueTypeIdx = GRID_COLUMNS.indexOf("issueType");
   const keyIdx2 = GRID_COLUMNS.indexOf("key");
-  const autoCols2 = [sectionIdx, typeIdx, datafixIdx];
+  const priorityIdx = GRID_COLUMNS.indexOf("priority");
+  const autoCols2 = [sectionIdx, typeIdx, datafixIdx, priorityIdx, summaryIdx];
   const autoStore = loadAutoCells();
   rows.forEach(rec => {
     const issueType = rec[issueTypeIdx] || "";
     const summary = rec[summaryIdx] || "";
-    const beforeAuto = autoCols2.map(i => rec[i] || "");
 
     // Datafix is Yes only when the Jira "Data Fix Provided" field says so.
     // The summary is never used.
@@ -944,8 +946,12 @@ function applyJiraTypeRules(rows) {
     if (section && !rec[sectionIdx]) rec[sectionIdx] = section;
     const k2 = (rec[keyIdx2] || "").trim().toUpperCase();
     if (k2) {
-      autoCols2.forEach((i, n) => {
-        if (!beforeAuto[n] && rec[i]) { (autoStore[k2] = autoStore[k2] || {})[i] = rec[i]; }
+      // Remember what the import wrote, so a later UPDATE can tell it from something typed.
+      // An entry already there is kept: the merge compares against it first.
+      autoCols2.forEach(i => {
+        if (!rec[i]) return;
+        const slot = (autoStore[k2] = autoStore[k2] || {});
+        if (slot[i] === undefined) slot[i] = rec[i];
       });
     }
   });
@@ -976,7 +982,7 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
     });
     return rec;
   });
-  if (!opts.raw) applyJiraTypeRules(data);
+  if (!opts.raw) { if (mode !== "merge") saveAutoCells({}); applyJiraTypeRules(data); }
   let msg;
   if (mode === "merge") {
     msg = mergeImportedRows(data);
