@@ -1914,7 +1914,7 @@ function addRow(sectionKey) {
   const node = tpl.content.cloneNode(true);
   container.appendChild(node);
   const rowEl = container.lastElementChild;
-  refreshSiteTagsForSection(sectionKey);
+  refreshSiteTagsForSection(sectionKey, rowEl);
   wireMoveSelect(rowEl, sectionKey);
   return rowEl;
 }
@@ -1967,11 +1967,15 @@ function moveTicketRow(rowEl, fromKey, toKey) {
   return movedEl;
 }
 
-function refreshSiteTagsForSection(sectionKey) {
-  const sites = getSelectedSites();
+// onlyRow: refresh just that row (used when one row is added, so adding
+// many rows does not rebuild every earlier row each time).
+let batchSites = null; // site list reused while many rows are added in one go
+function refreshSiteTagsForSection(sectionKey, onlyRow) {
+  const sites = batchSites || getSelectedSites();
   const container = document.getElementById(`${sectionKey}-rows`);
   if (!container) return;
-  container.querySelectorAll(".ticket-row").forEach(row => {
+  const rowsToRefresh = onlyRow instanceof Element ? [onlyRow] : container.querySelectorAll(".ticket-row");
+  rowsToRefresh.forEach(row => {
     const tagsDiv = row.querySelector("[data-site-tags]");
     const existing = {};
     tagsDiv.querySelectorAll("input").forEach(inp => { existing[inp.value] = inp.checked; });
@@ -2178,6 +2182,8 @@ function onParseTickets() {
   const updatedKeys = [];
   let backfilled = 0;
   const counts = { bizconfig: 0, req: 0, tasks: 0, cdd: 0 };
+  batchSites = getSelectedSites();
+  try {
   records.forEach(rec => {
     const keyTrim = (rec.key || "").trim().toUpperCase();
     const normKey = keyTrim || keylessId(rec.section, rec.summary);
@@ -2209,6 +2215,7 @@ function onParseTickets() {
     rowEl.dataset.gridRec = JSON.stringify(gridRecSnapshot(rec));
     counts[rec.section]++;
   });
+  } finally { batchSites = null; }
   const addedTotal = records.length - skipped.length;
   let msg = `Added ${addedTotal} ticket(s): ${counts.bizconfig} Business Config, ${counts.req} Requirements, ${counts.tasks} Tasks, ${counts.cdd} Defects.`;
   if (updatedKeys.length) msg += ` Updated ${updatedKeys.length} existing ticket(s) from the grid: ${updatedKeys.slice(0, 6).join("; ")}${updatedKeys.length > 6 ? "; ..." : ""}.`;
