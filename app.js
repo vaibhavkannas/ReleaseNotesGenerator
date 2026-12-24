@@ -43,8 +43,6 @@ const SECTION_DEFAULT_ISSUE_TYPE = { bizconfig: "Task", req: "Requirement", task
 // Rule: within any section that has a Priority field, tickets must always be
 // ordered Critical > Highest > High > Medium > Low (Lowest sinks below Low;
 // anything unrecognized or blank sinks to the very end).
-// Other Jira priority schemes, mapped to the five levels this app has.
-const PRIORITY_ALIASES = { blocker: "Critical", major: "High", minor: "Low", trivial: "Lowest" };
 const PRIORITY_RANK = { critical: 0, highest: 1, high: 2, medium: 3, low: 4, lowest: 5 };
 function priorityRank(value) {
   const key = (value || "").trim().toLowerCase();
@@ -2014,7 +2012,6 @@ function addRowWithData(sectionKey, record, mark = true) {
     if (!input) return;
     let value = record[f] !== undefined ? record[f] : "";
     if (input.tagName === "SELECT") {
-      if (f === "priority") value = PRIORITY_ALIASES[String(value).trim().toLowerCase()] || value;
       const opt = Array.from(input.options).find(o => o.value.toLowerCase() === String(value).toLowerCase());
       if (opt) input.value = opt.value;
     } else {
@@ -2097,7 +2094,6 @@ function setRowFieldValue(rowEl, field, value) {
   if (!input) return false;
   let v = value;
   if (input.tagName === "SELECT") {
-    if (field === "priority") v = PRIORITY_ALIASES[String(v).trim().toLowerCase()] || v;
     const opt = Array.from(input.options).find(o => o.value.toLowerCase() === String(v).toLowerCase());
     if (!opt || input.value === opt.value) return false;
     input.value = opt.value;
