@@ -372,11 +372,12 @@ function looksLikeHeader(cells) {
   // A row that holds a ticket key (TIC03-123) is data, never a header.
   if (cells.some(c => /^[A-Za-z][A-Za-z0-9]+-\d+$/.test((c || "").trim()))) return false;
   const norm = cells.map(normalizeHeaderCell);
+  const kws = Object.values(HEADER_KEYWORDS).flat();
+  // Count cells that read like a column title: a keyword on its own, or in a very short
+  // phrase. A long sentence that merely mentions "priority" or "type" is data, not a header.
   let hits = 0;
   norm.forEach(c => {
-    Object.values(HEADER_KEYWORDS).flat().forEach(kw => {
-      if (c === kw || c.includes(kw)) hits++;
-    });
+    if (kws.some(kw => c === kw || (c.includes(kw) && c.split(/\s+/).length <= 3))) hits++;
   });
   return hits >= 2;
 }

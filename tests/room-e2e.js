@@ -86,7 +86,9 @@ const priorityOf = () => { const tr = [...document.querySelectorAll("#pasteGridB
     check("guest sees BA names as buttons", JSON.stringify(names) === JSON.stringify(["Jhon Smith", "John Smith", "Priya Nair"]), JSON.stringify(names));
 
     const visKeys = pg => pg.evaluate(() => { const ki = GRID_COLUMNS.indexOf("key"); return [...document.querySelectorAll("#pasteGridBody tr")].filter(t => !t.classList.contains("xl-hidden") && t.children[ki].textContent.trim()).map(t => t.children[ki].textContent).join(","); });
+    check("page behind the name popup is inert while it is open", await guest.evaluate(() => document.querySelectorAll("[data-gw-inert]").length > 0));
     await guest.locator("#guestWho .gw-btn", { hasText: "Priya Nair" }).click();
+    check("nothing stays inert after a name is chosen", await guest.evaluate(() => document.querySelectorAll("[data-gw-inert]").length === 0));
     await sleep(600);
     check("My tickets shows own + no-BA-SPOC tickets", (await visKeys(guest)) === "T-0,T-1,T-4", await visKeys(guest));
     await guest.getByRole("button", { name: /^All \(/ }).click(); await sleep(300);
@@ -136,6 +138,21 @@ const priorityOf = () => { const tr = [...document.querySelectorAll("#pasteGridB
     check("refresh does not show the waiting notice", (await jp.$("#jiraWait")) === null);
     check("refresh offers to restore the draft", await jp.evaluate(() => !document.getElementById("draftBanner").classList.contains("hidden")));
     await jp.close();
+
+    // drafts: each tab keeps its own, nothing is lost when another tab types
+    const setDraft = (pg, key) => pg.evaluate(k => { const tr = document.querySelector("#pasteGridBody tr"); tr.querySelector('td[data-col="key"]').textContent = k; tr.querySelector('td[data-col="summary"]').textContent = "Draft " + k; tr.querySelector('td[data-col="key"]').dispatchEvent(new Event("input", { bubbles: true })); }, key);
+    const dx = await ctx.newPage(); await dx.goto(base); await sleep(600);
+    check("another tab's draft is offered", await dx.evaluate(() => !document.getElementById("draftBanner").classList.contains("hidden")));
+    await setDraft(dx, "T-X"); await sleep(900);
+    const dy = await ctx.newPage(); await dy.goto(base); await sleep(600);
+    check("two drafts offered, with Next draft", await dy.evaluate(() => !document.querySelector("#draftBanner [data-next]").classList.contains("hidden")));
+    await dy.evaluate(() => document.querySelector("#draftBanner [data-discard]").click());
+    check("discard removes only the draft shown", await dy.evaluate(() => JSON.parse(localStorage.getItem("frng_drafts_v2")).length >= 1));
+    await dx.reload(); await sleep(700);
+    check("refresh keeps this tab's own work restorable", await dx.evaluate(() => /T-X/.test(localStorage.getItem("frng_drafts_v2") || "")));
+    await dx.evaluate(() => { const b = document.querySelector("#draftBanner [data-restore]"); if (!b.closest("#draftBanner").classList.contains("hidden")) b.click(); }); await sleep(400);
+    check("restore brings the draft back", await dx.evaluate(() => [...document.querySelectorAll("#pasteGridBody td[data-col=key]")].some(td => td.textContent === "T-X" || td.textContent === "T-9")));
+    await dx.close(); await dy.close();
 
     // version banner
     const g1 = await ctx.newPage();

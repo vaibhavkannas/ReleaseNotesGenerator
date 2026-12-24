@@ -17,6 +17,9 @@ const m = appSrc.match(/function jqlFromInput\(input\) \{[\s\S]*?\n\}\n/);
 if (!m) throw new Error("jqlFromInput not found in app.js");
 const jqlFromInput = new Function("return (" + m[0] + ")")();
 
+test("header: a long sentence with 'priority' and 'type' is data, not a header", () => assert.strictEqual(P.looksLikeHeader(["Fix the high priority type mismatch in payoff screen", "Details of the type issue"]), false));
+test("header: real header row is still a header", () => assert.strictEqual(P.looksLikeHeader(["Issue Key", "Summary", "Priority", "Issue Type"]), true));
+
 test("jql: keys", () => assert.strictEqual(jqlFromInput("TIC03-1, tic03-2"), "key in (TIC03-1, TIC03-2) ORDER BY key ASC"));
 test("jql: trailing comma", () => assert.strictEqual(jqlFromInput("TIC03-1,"), "key in (TIC03-1) ORDER BY key ASC"));
 test("jql: one version", () => assert.strictEqual(jqlFromInput("7.41.1"), 'fixVersion = "7.41.1" ORDER BY key ASC'));

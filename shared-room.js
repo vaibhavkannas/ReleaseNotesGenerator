@@ -194,15 +194,32 @@
     });
     last[id] = { o: o, v: keep };
     if (!prev || prev.o !== o) {
-      var before = placeBefore(tr, id, o);
-      if (tr.nextSibling !== before) body.insertBefore(tr, before);
+      if (typingIn(tr)) {
+        movePend[id] = 1; // a row being typed in stays put; it moves when the person leaves it
+      } else {
+        var before = placeBefore(tr, id, o);
+        if (tr.nextSibling !== before) body.insertBefore(tr, before);
+      }
     }
     if (differs) noteRemote(id, vals);
     afterRemote();
   }
   // After leaving a cell that got a teammate's change meanwhile: if this person did not
   // change the cell, show the teammate's value; if they did, their text wins.
+  var movePend = {};
+  // true only while a cell of this row is being typed in (a merely selected cell does not count)
+  function typingIn(tr) { var a = document.activeElement; return !!(a && a.classList && a.classList.contains("xl-editing") && tr.contains(a)); }
+  function flushMoves() {
+    Object.keys(movePend).forEach(function (id) {
+      var tr = trById(id);
+      if (!tr || !last[id] || typingIn(tr)) return;
+      delete movePend[id];
+      var before = placeBefore(tr, id, last[id].o);
+      if (tr.nextSibling !== before) body.insertBefore(tr, before);
+    });
+  }
   function onCellLeft(e) {
+    setTimeout(flushMoves, 0);
     var td = e.target && e.target.closest ? e.target.closest("td") : null, tr = td && td.closest("tr");
     if (!td || !tr || !tr.dataset.rid) return;
     var id = tr.dataset.rid, i = Array.prototype.indexOf.call(tr.children, td), p = pend[id + ":" + i];
@@ -217,6 +234,14 @@
     var tr = trById(snap.key);
     delete last[snap.key];
     delete mine[snap.key];
+    if (tr && typingIn(tr)) {
+      // Someone deleted a row this person is typing in: keep what they are typing as a new row.
+      delete tr.dataset.rid;
+      mine[snap.key] = 0;
+      pushSoon();
+      afterRemote();
+      return;
+    }
     if (tr) { tr.remove(); if (isOwner && initialDone) { changedIds[snap.key] = 1; renderChangeNote(); } }
     if (initialDone && !body.children.length) addGridRow(false);
     afterRemote();
@@ -376,7 +401,7 @@
   function renderWho() {
     var box = $("guestWho");
     if (!box) return;
-    if (!isGuest || !active) { box.hidden = true; box.textContent = ""; whoSig = ""; document.body.classList.remove("gw-locked"); return; }
+    if (!isGuest || !active) { box.hidden = true; box.textContent = ""; whoSig = ""; document.body.classList.remove("gw-locked"); modalInert(false); return; }
     var list = spocList();
     var picking = !myName || changingName;
     var st = stats(), nextN = picking ? 0 : nextTargets().length, isDone = !!(myName && doneMap[nameKey(myName)]);
@@ -384,6 +409,7 @@
     if (sig === whoSig) return;
     var ae = document.activeElement;
     if (askingOther && ae && ae.tagName === "INPUT" && ae.type === "text" && box.contains(ae)) return; // do not disturb typing
+    var hadModal = box.classList.contains("gw-modal") && !box.hidden;
     var fk = ae && box.contains(ae) ? ae.getAttribute("data-k") : null;
     var typed = box.querySelector("input") ? box.querySelector("input").value : "";
     whoSig = sig;
@@ -427,7 +453,10 @@
       var card = document.createElement("div"); card.className = "gw-card"; card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "true"); card.setAttribute("aria-label", "Choose your name");
       while (box.firstChild) card.appendChild(box.firstChild);
       box.appendChild(card);
+      modalInert(true, box);
+      if (!askingOther && !hadModal) { var fb = card.querySelector(".gw-btn"); if (fb) fb.focus(); }
     } else {
+      modalInert(false);
       var me = document.createElement("div"); me.className = "gw-me";
       var who = document.createElement("span"); who.className = "gw-who";
       var nmt = document.createElement("span"); nmt.textContent = myName;
@@ -535,13 +564,13 @@
     var needRenumber = false, prevO = -Infinity;
     trs.forEach(function (tr) {
       var l = last[tr.dataset.rid];
-      if (!l) return;
+      if (!l || movePend[tr.dataset.rid]) return; // a row waiting to move is not out of order
       if (l.o <= prevO) needRenumber = true;
       prevO = l.o;
     });
     var orders = {};
     if (needRenumber) {
-      trs.forEach(function (tr, k) { orders[tr.dataset.rid] = (k + 1) * 1000; });
+      trs.forEach(function (tr, k) { var id0 = tr.dataset.rid; orders[id0] = movePend[id0] && last[id0] ? last[id0].o : (k + 1) * 1000; });
     } else {
       trs.forEach(function (tr, k) {
         var id = tr.dataset.rid, a;
@@ -864,7 +893,21 @@
     shareBtn.hidden = !!on;
     if (on && roomId) linkBox.value = shareUrl();
   }
+  function modalInert(on, box) {
+    var marked = document.querySelectorAll("[data-gw-inert]");
+    Array.prototype.forEach.call(marked, function (el) { el.removeAttribute("inert"); el.removeAttribute("data-gw-inert"); });
+    if (!on || !box) return;
+    for (var node = box; node && node !== document.body; node = node.parentNode) {
+      Array.prototype.forEach.call(node.parentNode.children, function (sib) {
+        if (sib !== node && sib.tagName !== "SCRIPT") { sib.setAttribute("inert", ""); sib.setAttribute("data-gw-inert", "1"); }
+      });
+    }
+  }
   function guestState(kind, title, text, actions) {
+    // the sheet is gone or closed: the name popup must not sit on top of that message
+    var gwBox = $("guestWho");
+    if (gwBox) { gwBox.hidden = true; gwBox.textContent = ""; }
+    whoSig = ""; modalInert(false); document.body.classList.remove("gw-locked");
     var st = $("guestState"), t = $("guestStateTitle"), p = $("guestStateText"), a = $("guestStateActions");
     if (!st) return;
     st.dataset.kind = kind;

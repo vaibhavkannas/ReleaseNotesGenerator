@@ -94,10 +94,12 @@ const Store = (function () {
     },
     set(key, value) {
       if (useLocal) {
-        try { window.localStorage.setItem(key, value); delete memory[key]; return; } catch (e) { /* storage full: keep it in memory */ }
+        try { window.localStorage.setItem(key, value); delete memory[key]; return true; } catch (e) { /* storage full: keep it in memory */ }
       }
       memory[key] = value;
+      return false; // not stored for real: it will not survive a refresh
     },
+    forget(key) { delete memory[key]; }, // drop the in-memory copy only (storage untouched)
     remove(key) {
       delete memory[key];
       if (useLocal) { try { window.localStorage.removeItem(key); } catch (e) { /* ignore */ } }
@@ -629,12 +631,12 @@ function jiraFetchBookmarklet(appUrl) {
     }, 500);
   }).catch(function (e) {
     if (appWin) {
-      if (viaOpener) {
-        // The app tab is the user's own: tell it what went wrong, never close it.
+      {
+        // Tell the app tab what went wrong; never close it.
         var o2 = "*";
         try { o2 = new URL(appUrl).origin; if (o2 === "null") o2 = "*"; } catch (x) {}
         try { appWin.postMessage({ type: "frng-jira-progress", msg: "Jira import failed: " + e.message, fail: true, done: 0, total: 0, run: runId }, o2); } catch (x) {}
-      } else { try { appWin.close(); } catch (x) {} }
+      }
     }
     alert("Jira import failed: " + e.message + "\nPage: " + location.origin);
   });
@@ -799,6 +801,7 @@ function hideJiraWait() {
 
 function jiraImported(count) {
   hideJiraWait();
+  if (window.__draftOfferLater) { window.__draftOfferLater = false; try { showRestoreBanner(); } catch (e) {} }
   const jd = document.getElementById("jiraImport");
   if (jd) jd.open = false;
   try { localStorage.setItem("frng_jira_ok", "1"); } catch (e) {}
@@ -912,7 +915,12 @@ function mergeImportedRows(data) {
     }
   });
   saveAutoCells(auto);
-  setGridRowsData(cur.filter(r => r.some(c => (c || "").trim())));
+  // Rows that were already there keep their identity, so in a shared sheet this is
+  // an edit of those rows and not a delete-and-recreate of every row for everyone.
+  const rowIds = Array.from(document.getElementById("pasteGridBody").children).map(tr => tr.dataset.rid || "");
+  const keep = cur.map((r, i) => ({ r, rid: i < rowIds.length ? rowIds[i] : "" })).filter(x => x.r.some(c => (c || "").trim()));
+  setGridRowsData(keep.map(x => x.r));
+  Array.from(document.getElementById("pasteGridBody").children).forEach((tr, i) => { if (keep[i] && keep[i].rid) tr.dataset.rid = keep[i].rid; });
   return `Updated from Jira: ${added} new ticket(s) added, ${updated} existing ticket(s) had ${cells} cell(s) filled or corrected. Nothing you typed was changed.`;
 }
 
@@ -992,6 +1000,7 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
       else if (!confirm(`Replace the whole grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?\nEverything typed in the grid will be lost.${roomWarn()}`)) return false;
     } else if (!confirm(`Replace the current grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?${roomWarn()}`)) return false;
   }
+  const undoSnap = gridHasContent() ? serializeFormState() : null; // lets the person undo the change below
   const fieldMap = mapHeaderRow(rows[0]);
   const data = rows.slice(1).map(cells => {
     const rec = GRID_COLUMNS.map(() => "");
@@ -1025,6 +1034,7 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
   scheduleFormChangeHandlers();
   const st = document.getElementById("pasteStatus");
   if (st) st.textContent = msg;
+  if (undoSnap) showUndoToast(mode === "merge" ? "Grid updated." : "Grid replaced.", undoSnap);
   return true;
 }
 
@@ -1070,7 +1080,19 @@ function handleGridPaste(e) {
 
   // Plain single-value paste into one cell — no tabs/newlines to spread across cells.
   if (rows.length === 1 && rows[0].length === 1) {
-    targetCell.textContent = rows[0][0];
+    // Put the text where the caret is (replacing any selection) so a cell being
+    // edited keeps its other words; a cell that is only selected is replaced whole.
+    const sel = window.getSelection && window.getSelection();
+    if (targetCell.isContentEditable && sel && sel.rangeCount && targetCell.contains(sel.anchorNode) && targetCell.textContent.trim() !== "") {
+      const rg = sel.getRangeAt(0);
+      rg.deleteContents();
+      const tn = document.createTextNode(rows[0][0]);
+      rg.insertNode(tn);
+      rg.setStartAfter(tn); rg.collapse(true);
+      sel.removeAllRanges(); sel.addRange(rg);
+    } else {
+      targetCell.textContent = rows[0][0];
+    }
     scheduleFormChangeHandlers();
     return;
   }
@@ -1102,7 +1124,8 @@ function handleGridPaste(e) {
   if (rows.length === 0) return;
 
   const body = document.getElementById("pasteGridBody");
-  const gridRows = Array.from(body.children);
+  // Rows hidden by a filter are skipped, so a paste never writes into rows nobody can see.
+  const gridRows = Array.from(body.children).filter(tr => !tr.classList.contains("xl-hidden"));
   const startRow = targetCell.closest("tr");
   const startRowIndex = gridRows.indexOf(startRow);
 
@@ -1174,9 +1197,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // A bookmark saved before progress was added never reports it. Say so late and
     // gently, so the person knows what to do if nothing arrives.
     setTimeout(() => {
+      if (window.__draftOfferLater && !window.__jiraImported) showRestoreBanner();
       if (window.__jiraProgressSeen || window.__jiraImported) return;
       // Tickets are late: do not keep the saved draft hidden meanwhile.
-      try { const sv = Store.get(AUTOSAVE_KEY); if (sv && isFormStateMeaningful(JSON.parse(sv))) showRestoreBanner(sv); } catch (e) {}
+      if (window.__draftOfferLater) showRestoreBanner();
       showJiraWait("⏳ Still getting your tickets from Jira. The Jira tab is not reporting progress" + (window.opener ? "" : " (this tab lost its link to it)") + ". Keep this page open: the tickets still arrive when ready. If they do not, drag the button in the Jira panel to your bookmarks bar again and retry.");
     }, 20000);
     window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
@@ -1286,15 +1310,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // Offer to restore an autosaved draft, but only if there's genuinely
   // something in it worth restoring -- also cleans up a stale trivial
   // autosave that may have been written before this check existed.
-  const saved = Store.get(AUTOSAVE_KEY);
-  if (saved) {
-    let parsedSaved = null;
-    try { parsedSaved = JSON.parse(saved); } catch (e) { /* malformed, treat as nothing to restore */ }
-    if (parsedSaved && isFormStateMeaningful(parsedSaved)) {
-      if (!openedFromJira()) showRestoreBanner(saved);
-    } else {
-      Store.remove(AUTOSAVE_KEY);
-    }
+  if (prepareDrafts()) {
+    // A tab opened by the Jira bookmark is about to be filled with tickets: offer the
+    // earlier draft once they have arrived (or if they are late), never lose it.
+    if (!openedFromJira()) showRestoreBanner();
+    else window.__draftOfferLater = true;
   }
 
   renderSummary();
@@ -1467,18 +1487,138 @@ function pasteDetailsPlaceholderText() {
   return el ? el.placeholder.replace(/\r/g, "").trim() : "";
 }
 
+// ---- Drafts: every tab keeps its own autosave; the last few are kept ----
+// One shared slot meant the tab that typed last wiped every other tab's work.
+// Now each tab writes only its own entry. When a page opens, its tab's old entry
+// is set aside as a "held" draft before anything can overwrite it, and the
+// Restore banner offers held and other-tab drafts. Nothing is deleted unless the
+// person presses Discard on that very draft.
+const DRAFTS_KEY = "frng_drafts_v2";
+const MAX_DRAFTS = 20;
+// One id per page load (not per tab): a duplicated tab or a refresh can never share an id
+// with another live page, so one page can never overwrite another page's draft.
+const TAB_ID = "p" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const restoredHere = new Set(); // drafts already brought back on this page: not offered again
+
+function loadDrafts() {
+  try {
+    const a = JSON.parse(Store.get(DRAFTS_KEY) || "[]");
+    return Array.isArray(a) ? a.filter(d => d && typeof d.id === "string" && typeof d.s === "string") : [];
+  } catch (e) { return []; }
+}
+function writeDrafts(list) {
+  list = list.slice().sort((x, y) => (y.t || 0) - (x.t || 0));
+  const seenS = {};
+  list = list.filter(d => { if (seenS[d.s]) return false; seenS[d.s] = true; return true; }).slice(0, MAX_DRAFTS); // same content kept once
+  if (Store.set(DRAFTS_KEY, JSON.stringify(list))) return true;
+  Store.forget(DRAFTS_KEY); // never keep a private in-memory list that hides other tabs' drafts
+  // Storage is full. Only drafts older than a week may go; anything newer is kept.
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const trimmed = list.filter(d => d.id === TAB_ID || !(d.t < weekAgo));
+  if (trimmed.length < list.length && Store.set(DRAFTS_KEY, JSON.stringify(trimmed))) return true;
+  Store.forget(DRAFTS_KEY);
+  return false;
+}
+function removeDraft(id) { writeDrafts(loadDrafts().filter(d => d.id !== id)); }
+
+function setAutosaveWarning(bad) {
+  let el = document.getElementById("autosaveWarn");
+  if (!bad) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "autosaveWarn"; el.className = "autosave-warn"; el.setAttribute("role", "alert");
+    el.textContent = "Autosave cannot save: browser storage is full. Use Save draft in the Draft box to keep your work.";
+    document.body.appendChild(el);
+  }
+}
+
 function autosaveDraft() {
   // A person who only joined a shared grid keeps no draft of it in this browser.
   if (document.body.classList.contains("room-guest")) return;
   try {
     const state = serializeFormState();
-    // Skip the write (not just the later restore-banner check) so an
-    // earlier genuinely meaningful autosave doesn't get silently
-    // overwritten by a momentarily-trivial state -- e.g. right after
-    // clearing tickets but before anything new is entered.
+    // Do not replace a real draft with a momentarily-trivial state
+    // (e.g. right after clearing tickets, before anything new is entered).
     if (!isFormStateMeaningful(state)) return;
-    Store.set(AUTOSAVE_KEY, JSON.stringify(state));
+    const list = loadDrafts().filter(d => d.id !== TAB_ID);
+    list.push({ id: TAB_ID, t: Date.now(), s: JSON.stringify(state) });
+    setAutosaveWarning(!writeDrafts(list));
   } catch (e) { /* non-fatal */ }
+}
+function removeOwnDraft() { removeDraft(TAB_ID); }
+
+// Save what is on the page the moment it is hidden, closed or refreshed.
+function flushDraft() { try { autosaveDraft(); } catch (e) {} }
+window.addEventListener("pagehide", flushDraft);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushDraft(); });
+
+function draftIsMeaningful(d) {
+  try { return isFormStateMeaningful(JSON.parse(d.s)); } catch (e) { return false; }
+}
+// Runs once when the page opens. Returns true when there is a draft to offer.
+function prepareDrafts() {
+  let list = loadDrafts();
+  const legacy = Store.get(AUTOSAVE_KEY); // the old single-slot autosave
+  if (legacy) list.push({ id: "legacy-" + Date.now().toString(36), t: Date.now() - 1, s: legacy });
+  list = list.filter(draftIsMeaningful);
+  // This tab's own entry (a refresh) is set aside so new work cannot overwrite it.
+  list = list.map(d => {
+    if (d.id !== TAB_ID) return d;
+    return { id: "held-" + TAB_ID + "-" + (d.t || 0), t: d.t || Date.now(), s: d.s };
+  });
+  const seen = {};
+  list = list.filter(d => { if (seen[d.s]) return false; seen[d.s] = true; return true; }); // same content once
+  // The old slot goes only once its draft is really stored in the new list.
+  if (writeDrafts(list) && legacy && loadDrafts().some(d => d.s === legacy)) Store.remove(AUTOSAVE_KEY);
+  return list.length > 0;
+}
+
+function showUndoableRestore(stateObj) {
+  const before = serializeFormState();
+  if (isFormStateMeaningful(before)) {
+    // The work being replaced stays in the draft list too, so it is not only in the 10 s undo toast.
+    const pid = "prev-" + Date.now().toString(36);
+    restoredHere.add(pid);
+    writeDrafts(loadDrafts().concat([{ id: pid, t: Date.now(), s: JSON.stringify(before) }]));
+  }
+  restoreFormState(stateObj);
+  autosaveDraft();
+  if (isFormStateMeaningful(before)) showUndoToast("Draft restored.", before);
+}
+
+function showRestoreBanner() {
+  const banner = document.getElementById("draftBanner");
+  const offers = () => loadDrafts().filter(d => d.id !== TAB_ID && !restoredHere.has(d.id) && draftIsMeaningful(d));
+  let idx = 0;
+  const paint = () => {
+    const list = offers();
+    if (!list.length) { banner.classList.add("hidden"); return; }
+    if (idx >= list.length) idx = 0;
+    banner.classList.remove("hidden");
+    const when = list[idx].t && !/^legacy-/.test(list[idx].id) ? new Date(list[idx].t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    banner.querySelector("[data-msg]").textContent = "We found an autosaved draft" + (when ? " from " + when : "") + (list.length > 1 ? " (" + (idx + 1) + " of " + list.length + ")" : "") + ".";
+    const nx = banner.querySelector("[data-next]");
+    if (nx) nx.classList.toggle("hidden", list.length < 2);
+  };
+  banner.querySelector("[data-restore]").onclick = () => {
+    const list = offers(), d = list[idx];
+    if (!d) { paint(); return; }
+    if (window.frngRoomActive && !confirm("A shared sheet is open. Restoring the saved draft replaces the grid for everyone in it. Continue?")) return;
+    try {
+      restoredHere.add(d.id);
+      showUndoableRestore(JSON.parse(d.s));
+      paint();
+    } catch (e) {
+      alert("Couldn't restore that draft.");
+    }
+  };
+  banner.querySelector("[data-discard]").onclick = () => {
+    const d = offers()[idx];
+    if (d) removeDraft(d.id);
+    paint();
+  };
+  const nx = banner.querySelector("[data-next]");
+  if (nx) nx.onclick = () => { idx++; paint(); };
+  paint();
 }
 
 let undoToastTimer = null;
@@ -1504,24 +1644,6 @@ function showUndoToast(message, snapshotState) {
     clearTimeout(undoToastTimer);
   };
   undoToastTimer = setTimeout(() => toast.classList.add("hidden"), 10000);
-}
-
-function showRestoreBanner(savedJson) {
-  const banner = document.getElementById("draftBanner");
-  banner.classList.remove("hidden");
-  banner.querySelector("[data-restore]").onclick = () => {
-    if (window.frngRoomActive && !confirm("A shared sheet is open. Restoring the saved draft replaces the grid for everyone in it. Continue?")) return;
-    try {
-      restoreFormState(JSON.parse(savedJson));
-      banner.classList.add("hidden");
-    } catch (e) {
-      alert("Couldn't restore that draft.");
-    }
-  };
-  banner.querySelector("[data-discard]").onclick = () => {
-    Store.remove(AUTOSAVE_KEY);
-    banner.classList.add("hidden");
-  };
 }
 
 function getSelectedSites() {
@@ -1587,11 +1709,12 @@ async function onTemplateFileSelected(e) {
   if (!file) return;
   uploadedTemplateBuffer = await file.arrayBuffer();
 
-  const remember = confirm(`Remember "${file.name}" as your default template in this browser?\n\nOK = remember it here (used automatically next time you open this app on this device).\nCancel = use it for this session only.`);
+  let remember = confirm(`Remember "${file.name}" as your default template in this browser?\n\nOK = remember it here (used automatically next time you open this app on this device).\nCancel = use it for this session only.`);
   if (remember) {
     try {
-      Store.set(CUSTOM_TEMPLATE_KEY, arrayBufferToBase64(uploadedTemplateBuffer));
+      const okT = Store.set(CUSTOM_TEMPLATE_KEY, arrayBufferToBase64(uploadedTemplateBuffer));
       Store.set(CUSTOM_TEMPLATE_NAME_KEY, file.name);
+      if (!okT) { remember = false; alert("The template is too big to remember in this browser, so it is used for this session only."); }
     } catch (err) {
       console.warn("Could not remember template (storage limit?)", err);
     }
@@ -2065,6 +2188,7 @@ function addRowWithData(sectionKey, record, mark = true) {
   // validateForm() uses this to flag rows that mention an unselected site.
   const fullSites = record.parsedSites !== undefined ? record.parsedSites : record.sites;
   if (fullSites) rowEl.dataset.parsedSites = JSON.stringify(fullSites);
+  if (record.gridRec) rowEl.dataset.gridRec = record.gridRec;
   if (mark) rowEl.classList.add("auto-filled-row");
   return rowEl;
 }
@@ -2075,6 +2199,11 @@ function collectAllExistingKeys() {
     document.querySelectorAll(`#${sec}-rows [data-field="key"]`).forEach(inp => {
       const v = inp.value.trim().toUpperCase();
       if (v) keys.add(v);
+    });
+    // a ticket without a key is matched on section + summary (same id Parse uses)
+    document.querySelectorAll(`#${sec}-rows .ticket-row`).forEach(rowEl => {
+      const k = rowEl.querySelector('[data-field="key"]'), sm = rowEl.querySelector('[data-field="summary"]');
+      if (k && !k.value.trim() && sm && sm.value.trim()) keys.add("|" + sec + "|" + sm.value.trim().toLowerCase());
     });
   });
   return keys;
@@ -2099,8 +2228,9 @@ function countUnparsedGridTickets() {
     const seen = new Set();
     let n = 0;
     parseTicketPaste(getGridText()).forEach(rec => {
-      const key = (rec.key || "").trim().toUpperCase();
-      if (!key) return;
+      // A ticket with no key is told apart by section + summary, as Parse does.
+      const key = (rec.key || "").trim().toUpperCase() || ("|" + rec.section + "|" + String(rec.summary || "").trim().toLowerCase());
+      if (key === "|" + rec.section + "|") return;
       if (existing.has(key) || seen.has(key)) return;
       seen.add(key);
       n++;
@@ -2225,7 +2355,7 @@ function onParseTickets() {
           const incoming = rec[f];
           if (incoming === undefined || incoming === "") return;
           const input = existingRow.querySelector(`[data-field="${f}"]`);
-          if (input && input.value !== incoming) { input.value = incoming; rowChanged = true; }
+          if (input && input.value.trim() === "") { input.value = incoming; rowChanged = true; }
         });
         if (rowChanged) backfilled++;
       }
@@ -2274,7 +2404,7 @@ function collectRows(sectionKey) {
     const sites = Array.from(rowEl.querySelectorAll("[data-site-tags] input:checked")).map(i => i.value);
     const parsedSites = rowEl.dataset.parsedSites ? JSON.parse(rowEl.dataset.parsedSites) : sites;
     if (data.key || data.summary) {
-      rows.push({ data, sites, parsedSites });
+      rows.push({ data, sites, parsedSites, gridRec: rowEl.dataset.gridRec || "" });
     }
   });
   return rows;
@@ -3315,7 +3445,7 @@ function onResetAll() {
   document.getElementById("statusMsg").className = "status-msg";
 
   clearGeneratedFilesPanel();
-  Store.remove(AUTOSAVE_KEY);
+  removeOwnDraft();
   updateAllSectionCollapseStates();
   renderSummary();
   validateForm();
@@ -3344,7 +3474,7 @@ function serializeFormState() {
     state.siteDetails[site] = { ...v, pasteText: card.querySelector("[data-paste-details]").value };
   });
   Object.keys(SECTION_CONFIG).forEach(sec => {
-    state.sections[sec] = collectRows(sec).map(r => ({ ...r.data, sites: r.sites, parsedSites: r.parsedSites }));
+    state.sections[sec] = collectRows(sec).map(r => ({ ...r.data, sites: r.sites, parsedSites: r.parsedSites, gridRec: r.gridRec }));
   });
   return state;
 }
