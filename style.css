@@ -1407,3 +1407,23 @@ body.room-guest .app-header .subtitle { font-size: 12.5px; }
   body.room-guest .app-header-inner { flex-wrap: wrap; }
   .app-header .guest-card, .app-header .guest-head { flex-wrap: wrap; justify-content: flex-start; }
 }
+
+/* guest: who are you + my rows */
+.guest-who { background: #fff; border: 1px solid #cddbe6; border-radius: 12px; padding: 12px 16px; margin: 0 0 14px; box-shadow: 0 1px 3px rgba(20, 60, 90, .08); }
+.guest-who[hidden] { display: none; }
+.gw-title { font-weight: 600; font-size: 13.5px; color: #123b57; margin: 0 0 8px; }
+.gw-title span { font-weight: 400; color: #6b8294; }
+.gw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 280px; overflow: auto; padding: 2px; }
+.gw-btn { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 1.5px solid #c3dcee; border-radius: 9px; background: #fff; text-align: left; cursor: pointer; font: inherit; font-size: 13.5px; color: #123b57; min-width: 0; }
+.gw-btn:hover, .gw-btn:focus-visible { border-color: #0b6aa6; background: #f2f8fd; outline: none; }
+.gw-btn .gw-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw-btn .gw-n { font-size: 12px; color: #6b8294; }
+.gw-btn.gw-else { border-style: dashed; color: #35607d; grid-column: 1 / -1; }
+.gw-av { flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; letter-spacing: .3px; }
+.gw-other { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.gw-other input { font: 14px inherit; padding: 7px 10px; border: 1.5px solid #8fb5d0; border-radius: 6px; width: 220px; }
+.gw-me { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.gw-me .gw-who { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #123b57; }
+.gw-me label { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: #123b57; cursor: pointer; }
+.gw-me .gw-count { margin-left: auto; font-size: 12.5px; color: #6b8294; }
+@media (max-width: 520px) { .gw-grid { grid-template-columns: 1fr; } }

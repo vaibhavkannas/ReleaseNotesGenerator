@@ -258,8 +258,11 @@
       if (above < 0) return;
       for (var c = rc.c1; c <= rc.c2; c++) rs[rc.r1].children[c].textContent = rs[above].children[c].textContent;
     } else {
-      var first = rs[rc.r1];
-      for (var r = rc.r1 + 1; r <= rc.r2; r++) {
+      var fr = rc.r1;
+      while (fr <= rc.r2 && !visible(rs[fr])) fr++; // source row must be one the user can see
+      if (fr > rc.r2) return;
+      var first = rs[fr];
+      for (var r = fr + 1; r <= rc.r2; r++) {
         if (!visible(rs[r])) continue;
         for (var c2 = rc.c1; c2 <= rc.c2; c2++) rs[r].children[c2].textContent = first.children[c2].textContent;
       }
@@ -373,11 +376,18 @@
           if (all2.indexOf(q) < 0) ok = false;
         }
       }
+      // the shared sheet can hide rows that are not this guest's (see shared-room.js)
+      if (ok && typeof window.frngRowHidden === "function" && window.frngRowHidden(tr)) ok = false;
       tr.classList.toggle("xl-hidden", !ok);
       if (ok) shown++;
     });
     updateBar(shown, all);
   }
+  window.frngRefilter = function () {
+    if (on) { applyFilters(); render(); return; }
+    // plain mode: still hide rows that are not this guest's
+    rows().forEach(function (tr) { tr.classList.toggle("xl-hidden", typeof window.frngRowHidden === "function" && !!window.frngRowHidden(tr)); });
+  };
   function clearFilters() {
     filters = {}; search = "";
     if (filterRow) Array.prototype.forEach.call(filterRow.querySelectorAll("input"), function (i) { i.value = ""; });

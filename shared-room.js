@@ -40,6 +40,7 @@
   var ARCHIVE_AGE = 7 * 24 * 3600 * 1000; // a stopped room is kept this long, so the owner can restore it
   var LS_STOP = "frng_stopped_room";      // the owner's stopped rooms: [{ id, t }], newest last
   var LS_NAME = "frng_name";           // the guest's name
+  var LS_MYROWS = "frng_myrows";       // "0" = the guest turned "only my tickets" off
   var LS_MY = "frng_my_room";          // the owner's last room, so it can be reconnected
   var LS_OWN = "frng_owner_";          // + room id: this browser created that room
 
@@ -222,6 +223,7 @@
   }
   function afterRemote() {
     renderPresence();
+    if (isGuest) { renderWho(); refilter(); }
     if (typeof refreshGridNeedsInput === "function") refreshGridNeedsInput();
     if (typeof scheduleFormChangeHandlers === "function") scheduleFormChangeHandlers();
   }
@@ -238,6 +240,9 @@
 
   // ---- the guest's name goes into BA SPOC on the tickets they add ----
   function autoSpoc() {
+    // Off: a guest only fills details of existing tickets. Writing their name into a blank
+    // BA SPOC would hide that ticket from everyone else (blank = visible to all).
+    return;
     if (!isGuest || !myName) return;
     var si = GRID_COLUMNS.indexOf("baSpoc"), ki = GRID_COLUMNS.indexOf("key"), mi = GRID_COLUMNS.indexOf("summary");
     rows().forEach(function (tr) {
@@ -256,6 +261,140 @@
   function markMine(e) {
     var tr = e.target && e.target.closest ? e.target.closest("tr") : null;
     if (tr && tr.dataset.rid) mine[tr.dataset.rid] = 1;
+  }
+
+  // ---- guest: pick your name (BA SPOC values), show only your tickets ----
+  var myRowsOnly = true, changingName = false, askingOther = false, whoSig = "";
+  var AV_COLORS = ["#0b6aa6", "#1d9a5a", "#b4580f", "#7b4bb0", "#c0392b", "#00796b", "#5d6d7e", "#a3366b"];
+  function initialsOf(n) {
+    var p = String(n || "").trim().split(/\s+/).filter(Boolean);
+    if (!p.length) return "?";
+    if (p.length === 1) return p[0].slice(0, 2).toUpperCase();
+    return (p[0].charAt(0) + p[p.length - 1].charAt(0)).toUpperCase();
+  }
+  function avColor(n) {
+    var h = 0, s = String(n || "").toLowerCase();
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return AV_COLORS[h % AV_COLORS.length];
+  }
+  function spocNames(text) {
+    var PLACE = /^(tbd|tba|n\/?a|na|none|nil|null|unassigned|not assigned|-+|\?+|\.+)$/i;
+    return String(text || "").split(/\s*(?:[,;\/&]|\band\b)\s*/i).map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(function (x) { return x && !PLACE.test(x); });
+  }
+  function spocCell(tr) { return tr.children[GRID_COLUMNS.indexOf("baSpoc")]; }
+  // a real ticket has a key or a summary (empty padding rows may carry default values)
+  function hasContent(tr) {
+    var k = tr.children[GRID_COLUMNS.indexOf("key")], m = tr.children[GRID_COLUMNS.indexOf("summary")];
+    return !!((k && (k.textContent || "").trim()) || (m && (m.textContent || "").trim()));
+  }
+  // tickets with no BA SPOC stay visible to everyone, so nothing gets left out
+  function rowIsMine(tr) {
+    var names = spocNames(spocCell(tr) ? spocCell(tr).textContent : "");
+    if (!names.length) return true;
+    var me = myName.toLowerCase();
+    return names.some(function (n) { return n.toLowerCase() === me; });
+  }
+  window.frngRowHidden = function (tr) {
+    if (!isGuest || !myName || !myRowsOnly) return false;
+    if (tr.contains(document.activeElement)) return false; // never hide the row being edited
+    return !rowIsMine(tr);
+  };
+  function refilter() { if (typeof window.frngRefilter === "function") window.frngRefilter(); }
+  var whoTimer = null;
+  function whoInput() { if (isGuest) whoSoon(); }
+  function whoFocusOut() { if (isGuest) setTimeout(function () { refilter(); renderWho(); }, 0); }
+  function whoSoon() { clearTimeout(whoTimer); whoTimer = setTimeout(renderWho, 250); }
+  function spocList() {
+    var map = {};
+    rows().forEach(function (tr) {
+      spocNames(spocCell(tr) ? spocCell(tr).textContent : "").forEach(function (n) {
+        var k = n.toLowerCase();
+        if (!map[k]) map[k] = { name: n, count: 0 };
+        map[k].count++;
+      });
+    });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }); });
+  }
+  function avatar(n) {
+    var a = document.createElement("span");
+    a.className = "gw-av"; a.textContent = initialsOf(n); a.style.background = avColor(n); a.setAttribute("aria-hidden", "true");
+    return a;
+  }
+  function chooseName(n) {
+    n = String(n || "").trim().slice(0, 40);
+    if (!n) return;
+    myName = n; changingName = false; askingOther = false;
+    lsSet(LS_NAME, myName);
+    if (meRef) meRef.update({ n: myName });
+    whoSig = "";
+    renderWho(); refilter();
+  }
+  function renderWho() {
+    var box = $("guestWho");
+    if (!box) return;
+    if (!isGuest || !active) { box.hidden = true; box.textContent = ""; whoSig = ""; return; }
+    var list = spocList(), total = 0, mineN = 0;
+    rows().forEach(function (tr) { if (hasContent(tr)) { total++; if (myName && rowIsMine(tr)) mineN++; } });
+    var picking = !myName || changingName;
+    var sig = [picking, askingOther, myName, myRowsOnly, picking ? list.map(function (x) { return x.name + ":" + x.count; }).join("|") : mineN + "/" + total].join("#");
+    if (sig === whoSig) return;
+    var ae = document.activeElement;
+    if (askingOther && ae && ae.tagName === "INPUT" && ae.type === "text" && box.contains(ae)) return; // do not disturb typing
+    var fk = ae && box.contains(ae) ? ae.getAttribute("data-k") : null;
+    var typed = box.querySelector("input") ? box.querySelector("input").value : "";
+    whoSig = sig;
+    box.textContent = "";
+    box.hidden = false;
+    if (picking) {
+      var t = document.createElement("div"); t.className = "gw-title";
+      t.innerHTML = "Who are you? <span>Click your name to see your tickets.</span>";
+      box.appendChild(t);
+      var grid = document.createElement("div"); grid.className = "gw-grid";
+      list.forEach(function (x) {
+        var b = document.createElement("button"); b.type = "button"; b.className = "gw-btn";
+        var nm = document.createElement("span"); nm.className = "gw-name"; nm.textContent = x.name;
+        var c = document.createElement("span"); c.className = "gw-n"; c.textContent = x.count;
+        b.appendChild(avatar(x.name)); b.appendChild(nm); b.appendChild(c);
+        b.addEventListener("click", function () { chooseName(x.name); });
+        grid.appendChild(b);
+      });
+      var el = document.createElement("button"); el.type = "button"; el.className = "gw-btn gw-else";
+      el.textContent = "Someone else…";
+      el.addEventListener("click", function () { askingOther = true; whoSig = ""; renderWho(); var i = box.querySelector("input"); if (i) i.focus(); });
+      grid.appendChild(el);
+      box.appendChild(grid);
+      if (askingOther) {
+        var row = document.createElement("div"); row.className = "gw-other";
+        var inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 40; inp.placeholder = "Type your name"; inp.value = typed; inp.setAttribute("aria-label", "Your name");
+        var ok = document.createElement("button"); ok.type = "button"; ok.className = "btn btn-primary btn-sm"; ok.textContent = "Continue";
+        ok.addEventListener("click", function () { chooseName(inp.value); });
+        inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); chooseName(inp.value); } });
+        row.appendChild(inp); row.appendChild(ok);
+        box.appendChild(row);
+      }
+      if (myName) {
+        var cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "link-btn"; cancel.textContent = "Cancel, I am " + myName;
+        cancel.style.marginTop = "8px";
+        cancel.addEventListener("click", function () { changingName = false; askingOther = false; whoSig = ""; renderWho(); });
+        box.appendChild(cancel);
+      }
+    } else {
+      var me = document.createElement("div"); me.className = "gw-me";
+      var who = document.createElement("span"); who.className = "gw-who";
+      var nmt = document.createElement("span"); nmt.textContent = myName;
+      who.appendChild(avatar(myName)); who.appendChild(nmt);
+      var ch = document.createElement("button"); ch.type = "button"; ch.className = "link-btn"; ch.textContent = "Not you? Change"; ch.setAttribute("data-k", "ch");
+      ch.addEventListener("click", function () { changingName = true; whoSig = ""; renderWho(); });
+      var lab = document.createElement("label");
+      var cb = document.createElement("input"); cb.type = "checkbox"; cb.setAttribute("data-k", "cb"); cb.checked = myRowsOnly;
+      cb.addEventListener("change", function () { myRowsOnly = cb.checked; lsSet(LS_MYROWS, myRowsOnly ? "1" : "0"); whoSig = ""; renderWho(); refilter(); });
+      lab.appendChild(cb); lab.appendChild(document.createTextNode("Show only my tickets (tickets with no BA SPOC are always shown)"));
+      var cnt = document.createElement("span"); cnt.className = "gw-count"; cnt.setAttribute("aria-live", "polite");
+      cnt.textContent = mineN + " of " + total + " ticket" + (total === 1 ? "" : "s") + " are yours" + (!mineN && total ? " (none assigned to " + myName + " yet)" : "");
+      me.appendChild(who); me.appendChild(ch); me.appendChild(lab); me.appendChild(cnt);
+      box.appendChild(me);
+    }
+    if (fk) { var nf = box.querySelector('[data-k="' + fk + '"]'); if (nf) nf.focus(); }
   }
 
   // ---- pushing local changes ----
@@ -478,6 +617,9 @@
   function setGuest(on) {
     isGuest = !!on;
     window.frngRoomGuest = isGuest;
+    if (isGuest) { myRowsOnly = lsGet(LS_MYROWS) !== "0"; changingName = false; askingOther = false; }
+    whoSig = "";
+    setTimeout(function () { refilter(); renderWho(); }, 0);
     document.body.classList.toggle("room-guest", isGuest);
     var sub = document.querySelector(".app-header .subtitle");
     if (sub) {
@@ -553,6 +695,7 @@
         initialDone = true;
         if (!body.children.length) addGridRow(false);
         renderCount();
+        if (isGuest) { renderWho(); refilter(); }
       });
       if (!body.children.length && !existing && opts.owner) addGridRow(false);
       timer = setInterval(tick, 500);
@@ -562,6 +705,8 @@
       if (!isOwner) watchClosed();
       body.addEventListener("input", pushSoon);
       body.addEventListener("input", markMine);
+      body.addEventListener("input", whoInput);
+      body.addEventListener("focusout", whoFocusOut);
       window.addEventListener("pagehide", pushChanges);
       showBar(true);
       status("Live · connected");
@@ -631,6 +776,8 @@
     clearInterval(timer); timer = null;
     body.removeEventListener("input", pushSoon);
     body.removeEventListener("input", markMine);
+    body.removeEventListener("input", whoInput);
+    body.removeEventListener("focusout", whoFocusOut);
     window.removeEventListener("pagehide", pushChanges);
     rowsRef = null; roomRef = null; firstLoadDone = false; initialDone = false; last = {}; changedIds = {}; offline = false; active = false;
     window.frngRoomActive = false;
@@ -855,9 +1002,9 @@
 
   // ---- the guest's name ----
   function bindName() {
+    myName = (lsGet(LS_NAME) || "").trim().slice(0, 40);
     var inp = $("guestName");
     if (!inp) return;
-    myName = (lsGet(LS_NAME) || "").trim().slice(0, 40);
     inp.value = myName;
     inp.addEventListener("input", function () {
       myName = inp.value.trim().slice(0, 40);
