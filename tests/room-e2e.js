@@ -125,6 +125,18 @@ const priorityOf = () => { const tr = [...document.querySelectorAll("#pasteGridB
     const guestSpocs = await guest.evaluate(() => [...document.querySelectorAll("#pasteGridBody tr")].map(t => t.children[GRID_COLUMNS.indexOf("baSpoc")].textContent).filter(Boolean).sort().join("|"));
     check("rename reached the guest", /^John Smith\|John Smith\|Priya Nair\|Priya Nair$|^Jhon Smith\|Jhon Smith\|Priya Nair\|Priya Nair$/.test(guestSpocs), guestSpocs);
 
+    // refresh of a tab that came from Jira must offer the saved draft, not wait for tickets
+    const jp = await ctx.newPage();
+    await jp.goto(base);
+    await jp.evaluate(() => { const tr = document.querySelector("#pasteGridBody tr"); tr.querySelector('td[data-col="key"]').textContent = "T-9"; tr.querySelector('td[data-col="summary"]').textContent = "draft"; document.getElementById("pasteGridBody").dispatchEvent(new Event("input", { bubbles: true })); });
+    await sleep(2500);
+    await jp.goto(base, { referer: "https://odessainc.atlassian.net/" });
+    check("arriving from Jira shows the waiting notice", await jp.waitForSelector("#jiraWait", { timeout: 4000 }).then(() => true, () => false));
+    await jp.reload(); await sleep(800);
+    check("refresh does not show the waiting notice", (await jp.$("#jiraWait")) === null);
+    check("refresh offers to restore the draft", await jp.evaluate(() => !document.getElementById("draftBanner").classList.contains("hidden")));
+    await jp.close();
+
     // version banner
     const g1 = await ctx.newPage();
     await g1.goto(base + hash + "&as=guest"); await sleep(1500);

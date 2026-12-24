@@ -767,10 +767,23 @@ function jiraSetupState(done) {
 // the "Restore draft" and "Reconnect shared sheet" prompts would only get in
 // the way. Nothing is deleted: the saved draft stays until the import
 // replaces it, and a live shared sheet keeps running in its own tab.
+// A refresh keeps the old referrer, so a reload (or back/forward) of this tab must
+// NOT count as a fresh arrival: otherwise the saved draft's "Restore" prompt is
+// hidden and a "getting tickets" notice waits for tickets that never come.
+// The answer is worked out once per page load.
+let __fromJira = null;
 function openedFromJira() {
+  if (__fromJira !== null) return __fromJira;
   let fromJira = false;
   try { fromJira = /\.atlassian\.net$/.test(new URL(document.referrer).hostname); } catch (e) {}
-  return fromJira && !/room=/.test(location.hash);
+  let navType = "";
+  try { const n = performance.getEntriesByType("navigation")[0]; navType = n ? n.type : ""; } catch (e) {}
+  let seen = false;
+  try { seen = sessionStorage.getItem("frng_from_jira_seen") === "1"; } catch (e) {}
+  if (fromJira && (navType === "reload" || navType === "back_forward" || seen)) fromJira = false;
+  if (fromJira) { try { sessionStorage.setItem("frng_from_jira_seen", "1"); } catch (e) {} }
+  __fromJira = fromJira && !/room=/.test(location.hash);
+  return __fromJira;
 }
 
 function showJiraWait(msg) {
