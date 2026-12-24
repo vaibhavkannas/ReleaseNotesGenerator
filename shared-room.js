@@ -44,6 +44,7 @@
   var metaRef = null, metaTimer = null, metaHandler = null, closedRef = null, createdRef = null, connRef = null;
   var clientId = null, meRef = null, presRef = null, lastPres = {}, pcolor = "";
   var last = {};            // rowId -> { o, v: [..values] } as last synced
+  var pend = {};            // "rowId:col" -> teammate's newer value for a cell being edited
   var listeners = [];
   var firstLoadDone = false, initialDone = false, sawCreated = false;
   var isOwner = false, isGuest = false, myName = "", offline = false, active = false;
@@ -174,19 +175,39 @@
     var id = snap.key, v = snap.val() || {}, tr = trById(id);
     if (!tr) return onAdded(snap);
     var vals = valsFromSnap(v), o = orderOf(v), prev = last[id], differs = false;
+    var keep = vals.slice();
     vals.forEach(function (val, i) {
       var td = tr.children[i];
       if (prev && prev.v[i] !== val) differs = true;
-      if (td === document.activeElement && td.classList.contains("xl-editing")) return; // never overwrite a cell being typed in
+      if (td === document.activeElement && td.classList.contains("xl-editing")) {
+        // Never overwrite a cell being typed in. Remember the newer remote value and
+        // keep the old local one as the baseline, so finishing the edit cannot push the
+        // old text back over the teammate's change.
+        if (prev && prev.v[i] !== val) { pend[id + ":" + i] = { remote: val, base: prev.v[i] }; keep[i] = prev.v[i]; }
+        return;
+      }
       if ((td.textContent || "").trim() !== val) td.textContent = val;
     });
-    last[id] = { o: o, v: vals.slice() };
+    last[id] = { o: o, v: keep };
     if (!prev || prev.o !== o) {
       var before = placeBefore(tr, id, o);
       if (tr.nextSibling !== before) body.insertBefore(tr, before);
     }
     if (differs) noteRemote(id, vals);
     afterRemote();
+  }
+  // After leaving a cell that got a teammate's change meanwhile: if this person did not
+  // change the cell, show the teammate's value; if they did, their text wins.
+  function onCellLeft(e) {
+    var td = e.target && e.target.closest ? e.target.closest("td") : null, tr = td && td.closest("tr");
+    if (!td || !tr || !tr.dataset.rid) return;
+    var id = tr.dataset.rid, i = Array.prototype.indexOf.call(tr.children, td), p = pend[id + ":" + i];
+    if (!p) return;
+    delete pend[id + ":" + i];
+    if ((td.textContent || "").trim() === (p.base || "").trim()) {
+      td.textContent = p.remote;
+      if (last[id]) last[id].v[i] = p.remote;
+    }
   }
   function onRemoved(snap) {
     var tr = trById(snap.key);
@@ -365,6 +386,7 @@
     markPresence();
     presRef.on("value", function (s) { lastPres = s.val() || {}; renderPresence(); });
     body.addEventListener("focusin", onFocusPres);
+    body.addEventListener("focusout", onCellLeft);
   }
   function onFocusPres(e) {
     var td = e.target.closest ? e.target.closest("td[data-col]") : null;
@@ -507,7 +529,14 @@
       }
       if (created == null && opts.fresh) roomRef.child("created").set(Date.now());
       last = {}; mine = {}; changedIds = {}; sawCreated = created != null;
-      if (existing || !opts.owner) body.innerHTML = ""; // joining or reconnecting: show the room's data
+      if (existing || !opts.owner) {
+        // Reconnecting as owner replaces this page's grid with the room's data: confirm if it holds other work.
+        if (opts.owner && existing && typeof gridHasContent === "function" && gridHasContent() &&
+            !confirm("Reconnecting shows the shared sheet's tickets and replaces what is on this page now. Continue?")) {
+          return fail("Reconnect cancelled. Your grid was left as it is.");
+        }
+        body.innerHTML = ""; // joining or reconnecting: show the room's data
+      }
       [["child_added", onAdded], ["child_changed", onChanged], ["child_removed", onRemoved]].forEach(function (p) {
         rowsRef.on(p[0], p[1]); listeners.push(p);
       });
@@ -586,6 +615,8 @@
     metaRef = presRef = closedRef = createdRef = connRef = null;
     if (meRef) { try { meRef.remove(); } catch (e) {} }
     body.removeEventListener("focusin", onFocusPres);
+    body.removeEventListener("focusout", onCellLeft);
+    pend = {};
     meRef = null; lastPres = {};
     if (rowsRef) listeners.forEach(function (p) { rowsRef.off(p[0], p[1]); });
     listeners = [];

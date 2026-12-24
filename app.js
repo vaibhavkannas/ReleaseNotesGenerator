@@ -240,6 +240,7 @@ function setGridRowsData(rows) {
 // paste path then maps it) and shows a box with a Copy button. It must stay
 // self-contained: it is serialised with toString() into the bookmark URL.
 function jiraFetchBookmarklet(appUrl) {
+  var runId = String(new Date().getTime()) + "-" + Math.random().toString(36).slice(2, 8);
   var base = location.origin;
   if (!/\.atlassian\.net$/.test(location.hostname)) {
     alert("Open a Jira page (https://odessainc.atlassian.net/...) first, then click this bookmark there.\nYou are on: " + location.origin);
@@ -255,14 +256,7 @@ function jiraFetchBookmarklet(appUrl) {
   if (!fromApp) jql = prompt("Fix version (e.g. 118.7.31.2), ticket keys, or a JQL:", jql);
   if (!jql || !jql.trim()) return;
   // plain input is turned into a JQL: ticket keys, or one/more fix versions
-  (function () {
-    var t = jql.trim();
-    if (/\border\s+by\b/i.test(t) || /[A-Za-z_][\w. ]*\s*(!=|<=|>=|=|~|<|>)/.test(t) || /\b(not\s+)?in\s*\(/i.test(t) || /\bis\s+(not\s+)?(empty|null)\b/i.test(t)) { jql = t; return; }
-    t = t.replace(/^[\s,;]+|[\s,;]+$/g, "");
-    if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,;]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) { jql = "key in (" + t.split(/[\s,;]+/).map(function (k) { return k.toUpperCase(); }).join(", ") + ") ORDER BY key ASC"; return; }
-    var q = t.split(",").map(function (v) { return v.trim().replace(/^["']|["']$/g, "").replace(/"/g, ""); }).filter(Boolean).map(function (v) { return '"' + v + '"'; });
-    jql = (q.length === 1 ? "fixVersion = " + q[0] : "fixVersion in (" + q.join(", ") + ")") + " ORDER BY key ASC";
-  })();
+  jql = jqlFromInput(jql);
   try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
   var appWin = null, viaOpener = false;
   if (fromApp) {
@@ -388,7 +382,7 @@ function jiraFetchBookmarklet(appUrl) {
   });
   function tell(msg, done, total, fail) {
     if (!appWin || tellStop) return;
-    lastTell = { type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail };
+    lastTell = { type: "frng-jira-progress", msg: String(msg), done: done || 0, total: total || 0, fail: !!fail, run: runId };
     sendTell();
     if (!tellTimer) {
       var n = 0;
@@ -627,7 +621,7 @@ function jiraFetchBookmarklet(appUrl) {
       // the app tab that opened this one did not answer: open a fresh app tab instead
       if (viaOpener && tries === 8) { viaOpener = false; try { var w2 = window.open(appUrl, "_blank"); if (w2) appWin = w2; } catch (e) {} }
       if (tries > 40) { clearInterval(timer); showBox(text, fallback); return; }
-      try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length, note: note, release: release }, origin); } catch (e) {}
+      try { appWin.postMessage({ type: "frng-jira-tickets", text: text, count: rows.length, note: note, release: release, run: runId }, origin); } catch (e) {}
     }, 500);
   }).catch(function (e) {
     if (appWin) {
@@ -635,7 +629,7 @@ function jiraFetchBookmarklet(appUrl) {
         // The app tab is the user's own: tell it what went wrong, never close it.
         var o2 = "*";
         try { o2 = new URL(appUrl).origin; if (o2 === "null") o2 = "*"; } catch (x) {}
-        try { appWin.postMessage({ type: "frng-jira-progress", msg: "Jira import failed: " + e.message, fail: true, done: 0, total: 0 }, o2); } catch (x) {}
+        try { appWin.postMessage({ type: "frng-jira-progress", msg: "Jira import failed: " + e.message, fail: true, done: 0, total: 0, run: runId }, o2); } catch (x) {}
       } else { try { appWin.close(); } catch (x) {} }
     }
     alert("Jira import failed: " + e.message + "\nPage: " + location.origin);
@@ -644,19 +638,36 @@ function jiraFetchBookmarklet(appUrl) {
 
 function getJiraBookmarkletCode() {
   const appUrl = location.href.split("#")[0].split("?")[0];
-  return "javascript:" + encodeURIComponent("(" + jiraFetchBookmarklet.toString() + ")(" + JSON.stringify(appUrl) + ")");
+  return "javascript:" + encodeURIComponent("(function(){var jqlFromInput=" + jqlFromInput.toString() + ";(" + jiraFetchBookmarklet.toString() + ")(" + JSON.stringify(appUrl) + ")})()");
 }
 
 // Receives tickets posted by the bookmarklet from a Jira tab. Only accepted
 // from *.atlassian.net, and only when the message has the expected shape.
+// Only the Jira site this person normally imports from is trusted without asking:
+// the first successful import pins it; another *.atlassian.net site must be approved.
+function jiraHostAllowed(host, silent) {
+  if (!/\.atlassian\.net$/.test(host)) return false;
+  let pinned = "";
+  try { pinned = Store.get("frng_jira_host") || ""; } catch (e) {}
+  if (!pinned || pinned === host) return true;
+  window.__jiraHostOk = window.__jiraHostOk || {};
+  if (window.__jiraHostOk[host] !== undefined) return window.__jiraHostOk[host];
+  if (silent) return false;
+  const ok = confirm("Tickets are being sent from " + host + ", not your usual Jira site (" + pinned + "). Accept them?");
+  window.__jiraHostOk[host] = ok;
+  return ok;
+}
+
 function onJiraMessage(ev) {
   const d = ev.data;
   if (d && d.type === "frng-jira-progress" && typeof d.msg === "string") {
     let h = "";
     try { h = new URL(ev.origin).hostname; } catch (e) { return; }
-    if (!/\.atlassian\.net$/.test(h)) return;
+    if (!jiraHostAllowed(h, true)) return;
+    window.__jiraRuns = window.__jiraRuns || {};
+    if (d.run && window.__jiraRuns[d.run]) return; // progress of a run already imported
     if (window.__jiraImported) {
-      if (Date.now() - (window.__jiraLastAt || 0) < 10000) return; // a late retry of the run just handled
+      if (!d.run && Date.now() - (window.__jiraLastAt || 0) < 10000) return; // a late retry of the run just handled
       window.__jiraImported = ""; // a new run: show its progress
     }
     window.__jiraProgressSeen = true;
@@ -676,11 +687,16 @@ function onJiraMessage(ev) {
   if (!d || d.type !== "frng-jira-tickets" || typeof d.text !== "string") return;
   let host = "";
   try { host = new URL(ev.origin).hostname; } catch (e) { return; }
-  if (!/\.atlassian\.net$/.test(host)) return;
+  if (!jiraHostAllowed(host, false)) return;
   if (ev.source) ev.source.postMessage({ type: "frng-jira-ack" }, ev.origin);
   // Retries of the delivery just handled are dropped; a later run with the same
   // tickets (grid cleared, bookmark clicked again) is imported again.
-  if (window.__jiraLastText === d.text && Date.now() - (window.__jiraLastAt || 0) < 10000) return;
+  // A run id (sent by the current bookmark) is exact; older bookmarks fall back to text + time.
+  window.__jiraRuns = window.__jiraRuns || {};
+  if (typeof d.run === "string" && d.run) {
+    if (window.__jiraRuns[d.run]) return;
+    window.__jiraRuns[d.run] = true;
+  } else if (window.__jiraLastText === d.text && Date.now() - (window.__jiraLastAt || 0) < 10000) return;
   window.__jiraLastText = d.text; window.__jiraLastAt = Date.now();
   let release = null;
   if (d.release && typeof d.release.name === "string" && d.release.name.length <= 100) {
@@ -698,6 +714,7 @@ function onJiraMessage(ev) {
     return;
   }
   window.__jiraImported = d.text;
+  try { Store.set("frng_jira_host", host); } catch (e) {}
   jiraImported(Number(d.count) || 0);
 }
 
@@ -719,20 +736,23 @@ function jiraFillHistory() {
 }
 // Turns what the user typed into a JQL: a fix version (118.7.31.2), ticket keys
 // (TIC03-101, TIC03-102) or a full JQL, which is passed through as typed.
-function buildJql(input) {
-  const t = String(input || "").trim();
+// ONE builder for the Jira search box and for the bookmark (the bookmark gets this
+// function's source text, see getJiraBookmarkletCode). Plain ES5, no outside names.
+// Raw JQL is kept as is only when it has a field operator, IN (...), IS EMPTY or ORDER BY;
+// a plain fix-version name such as "7.41.1 (Core)" is quoted instead.
+function jqlFromInput(input) {
+  var t = String(input || "").trim();
   if (!t) return "";
-  // Raw JQL only when it has a field operator, IN (...) or ORDER BY. A plain
-  // fix-version name such as "7.41.1 (Core)" is quoted instead.
   if (/\border\s+by\b/i.test(t) || /[A-Za-z_][\w. ]*\s*(!=|<=|>=|=|~|<|>)/.test(t) || /\b(not\s+)?in\s*\(/i.test(t) || /\bis\s+(not\s+)?(empty|null)\b/i.test(t)) return t;
-  const tt = t.replace(/^[\s,;]+|[\s,;]+$/g, "");
-  if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,;]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(tt)) {
-    return "key in (" + tt.split(/[\s,;]+/).map(k => k.toUpperCase()).join(", ") + ") ORDER BY key ASC";
+  t = t.replace(/^[\s,;]+|[\s,;]+$/g, "");
+  if (/^[A-Za-z][A-Za-z0-9]+-\d+([\s,;]+[A-Za-z][A-Za-z0-9]+-\d+)*$/.test(t)) {
+    return "key in (" + t.split(/[\s,;]+/).map(function (k) { return k.toUpperCase(); }).join(", ") + ") ORDER BY key ASC";
   }
-  const vs = tt.split(",").map(v => v.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
-  const quoted = vs.map(v => '"' + v.replace(/"/g, "") + '"');
-  return (quoted.length === 1 ? "fixVersion = " + quoted[0] : "fixVersion in (" + quoted.join(", ") + ")") + " ORDER BY key ASC";
+  var q = t.split(",").map(function (v) { return v.trim().replace(/^["']|["']$/g, "").replace(/"/g, ""); }).filter(Boolean).map(function (v) { return '"' + v + '"'; });
+  if (!q.length) return "";
+  return (q.length === 1 ? "fixVersion = " + q[0] : "fixVersion in (" + q.join(", ") + ")") + " ORDER BY key ASC";
 }
+function buildJql(input) { return jqlFromInput(input); }
 function jiraSetupState(done) {
   const setup = document.getElementById("jiraSetup"), ready = document.getElementById("jiraReady");
   if (setup) setup.hidden = !!done;
@@ -826,8 +846,25 @@ function applyRelease(rel) {
 // UPDATE mode of the Jira import: keeps everything already in the grid, adds
 // tickets that are not there yet (matched by Issue Key) and fills only blank
 // cells of existing tickets. Never overwrites a typed value.
+// Cells the import rules filled by themselves (Section, Type, Datafix), per ticket
+// key, remembered so a later UPDATE import can correct them. Typed values never
+// match, so they are never overwritten.
+const AUTO_CELLS_KEY = "frng_auto_cells_v1";
+function loadAutoCells() {
+  try { const o = JSON.parse(Store.get(AUTO_CELLS_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; }
+}
+function saveAutoCells(o) {
+  try {
+    const keys = Object.keys(o);
+    if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach(k => delete o[k]);
+    Store.set(AUTO_CELLS_KEY, JSON.stringify(o));
+  } catch (e) { /* not critical */ }
+}
+
 function mergeImportedRows(data) {
   const keyIdx = GRID_COLUMNS.indexOf("key");
+  const autoCols = ["targetSection", "subType", "datafix"].map(c => GRID_COLUMNS.indexOf(c));
+  const auto = loadAutoCells();
   const cur = getGridRowsData();
   const byKey = new Map();
   cur.forEach((r, i) => {
@@ -842,7 +879,12 @@ function mergeImportedRows(data) {
       const row = cur[byKey.get(k)];
       let changed = false;
       rec.forEach((v, i) => {
-        if (v && !(row[i] || "").trim()) { row[i] = v; cells++; changed = true; }
+        const have = (row[i] || "").trim();
+        if (v && !have) { row[i] = v; cells++; changed = true; }
+        else if (v && autoCols.includes(i) && auto[k] && auto[k][i] === have && have !== v) {
+          // the import itself filled this cell last time: take the corrected value
+          row[i] = v; cells++; changed = true;
+        }
       });
       if (changed) updated++;
     } else {
@@ -852,7 +894,7 @@ function mergeImportedRows(data) {
     }
   });
   setGridRowsData(cur.filter(r => r.some(c => (c || "").trim())));
-  return `Updated from Jira: ${added} new ticket(s) added, ${updated} existing ticket(s) had ${cells} blank cell(s) filled. Nothing you typed was changed.`;
+  return `Updated from Jira: ${added} new ticket(s) added, ${updated} existing ticket(s) had ${cells} cell(s) filled or corrected. Nothing you typed was changed.`;
 }
 
 // Rules applied to Jira-imported rows (grid column arrays, GRID_COLUMNS order).
@@ -864,9 +906,13 @@ function applyJiraTypeRules(rows) {
   const datafixIdx = GRID_COLUMNS.indexOf("datafix");
   const sectionIdx = GRID_COLUMNS.indexOf("targetSection");
   const issueTypeIdx = GRID_COLUMNS.indexOf("issueType");
+  const keyIdx2 = GRID_COLUMNS.indexOf("key");
+  const autoCols2 = [sectionIdx, typeIdx, datafixIdx];
+  const autoStore = loadAutoCells();
   rows.forEach(rec => {
     const issueType = rec[issueTypeIdx] || "";
     const summary = rec[summaryIdx] || "";
+    const beforeAuto = autoCols2.map(i => rec[i] || "");
 
     // Datafix is Yes only when the Jira "Data Fix Provided" field says so.
     // The summary is never used.
@@ -898,7 +944,14 @@ function applyJiraTypeRules(rows) {
       }
     }
     if (section && !rec[sectionIdx]) rec[sectionIdx] = section;
+    const k2 = (rec[keyIdx2] || "").trim().toUpperCase();
+    if (k2) {
+      autoCols2.forEach((i, n) => {
+        if (!beforeAuto[n] && rec[i]) { (autoStore[k2] = autoStore[k2] || {})[i] = rec[i]; }
+      });
+    }
   });
+  saveAutoCells(autoStore);
 }
 
 // Replaces the grid with a header-mapped table of text (same mapping as paste).
@@ -1014,7 +1067,13 @@ function handleGridPaste(e) {
     rows = rows.slice(1);
   } else {
     fieldMap = {};
-    detectHeaderlessOrder(rows).forEach((field, i) => { fieldMap[i] = field; });
+    const clickedIdx = GRID_COLUMNS.indexOf(targetCell.dataset.col);
+    if (clickedIdx > 0) {
+      // No header and the paste starts in a later column: fill from that column onwards.
+      for (let i = 0; i < rows[0].length && clickedIdx + i < GRID_COLUMNS.length; i++) fieldMap[i] = GRID_COLUMNS[clickedIdx + i];
+    } else {
+      detectHeaderlessOrder(rows).forEach((field, i) => { fieldMap[i] = field; });
+    }
   }
   rows = rows.filter(r => !isStruckRow(r)); // crossed-out rows are not imported
   if (rows.length === 0) return;
@@ -1023,6 +1082,15 @@ function handleGridPaste(e) {
   const gridRows = Array.from(body.children);
   const startRow = targetCell.closest("tr");
   const startRowIndex = gridRows.indexOf(startRow);
+
+  // Pasting several rows over rows that already hold data replaces them: say so first.
+  if (rows.length > 1) {
+    let filled = 0;
+    for (let i = 0; i < rows.length && startRowIndex + i < gridRows.length; i++) {
+      if (Array.from(gridRows[startRowIndex + i].querySelectorAll("td[data-col]")).some(td => td.textContent.trim())) filled++;
+    }
+    if (filled > 0 && !confirm(`This paste writes over ${filled} row(s) that already have data. Continue?`)) return;
+  }
 
   rows.forEach((cells, i) => {
     const rowIndex = startRowIndex + i;
@@ -1882,14 +1950,17 @@ function moveTicketRow(rowEl, fromKey, toKey) {
   if (rowEl.dataset.parsedSites) {
     try { record.parsedSites = JSON.parse(rowEl.dataset.parsedSites); } catch (e) { /* ignore malformed */ }
   }
+  const gridRec = rowEl.dataset.gridRec;
   rowEl.remove();
-  addRowWithData(toKey, record, false);
+  const movedEl = addRowWithData(toKey, record, false);
+  if (gridRec) movedEl.dataset.gridRec = gridRec;
   sortAllSectionsByPriority();
   updateAllSectionCollapseStates();
   renderSummary();
   validateForm();
   renderTsrTotalsPreview();
   autosaveDraft();
+  return movedEl;
 }
 
 function refreshSiteTagsForSection(sectionKey) {
@@ -2010,6 +2081,64 @@ function countUnparsedGridTickets() {
   } catch (e) { return 0; }
 }
 
+// What the grid said about a ticket the last time it was parsed. Re-parse only
+// changes a field when the grid value is different from this, so edits made
+// directly in the sections (a moved ticket, a changed priority) are not undone.
+function gridRecSnapshot(rec) {
+  return {
+    section: rec.section, summary: rec.summary || "", type: rec.type || "",
+    priority: rec.priorityGiven ? rec.priority : "", datafix: rec.datafixGiven ? rec.datafix : "",
+    sites: (rec.sites || []).slice().sort()
+  };
+}
+
+function setRowFieldValue(rowEl, field, value) {
+  const input = rowEl.querySelector(`[data-field="${field}"]`);
+  if (!input) return false;
+  let v = value;
+  if (input.tagName === "SELECT") {
+    if (field === "priority") v = PRIORITY_ALIASES[String(v).trim().toLowerCase()] || v;
+    const opt = Array.from(input.options).find(o => o.value.toLowerCase() === String(v).toLowerCase());
+    if (!opt || input.value === opt.value) return false;
+    input.value = opt.value;
+    return true;
+  }
+  if (input.value === v) return false;
+  input.value = v;
+  return true;
+}
+
+// Re-parse: bring an existing ticket row in line with what the grid now says.
+function updateExistingRowFromRecord(rowEl, rec) {
+  const changed = [];
+  let prev = null;
+  try { prev = rowEl.dataset.gridRec ? JSON.parse(rowEl.dataset.gridRec) : null; } catch (e) { prev = null; }
+  const now = gridRecSnapshot(rec);
+  const differs = (f) => {
+    if (f === "sites") return now.sites.length > 0 && JSON.stringify(now.sites) !== JSON.stringify(prev ? prev.sites : null);
+    if (now[f] === "" || now[f] === undefined) return false; // blank grid cell: leave the row as it is
+    return !prev || now[f] !== prev[f];
+  };
+  const sectionNow = (rowEl.closest("[id$='-rows']") || {}).id ? rowEl.closest("[id$='-rows']").id.replace(/-rows$/, "") : rec.section;
+  if (differs("section") && rec.section !== sectionNow) {
+    rowEl = moveTicketRow(rowEl, sectionNow, rec.section);
+    changed.push("section");
+  }
+  if (differs("summary") && setRowFieldValue(rowEl, "summary", rec.summary)) changed.push("summary");
+  if (differs("priority") && setRowFieldValue(rowEl, "priority", rec.priority)) changed.push("priority");
+  if (differs("type") && setRowFieldValue(rowEl, "type", rec.type)) changed.push("type");
+  if (differs("datafix") && setRowFieldValue(rowEl, "datafix", rec.datafix)) changed.push("datafix");
+  if (differs("sites")) {
+    const before = Array.from(rowEl.querySelectorAll("[data-site-tags] input:checked")).map(i => i.value).sort().join("|");
+    setRowSites(rowEl, rec.sites);
+    rowEl.dataset.parsedSites = JSON.stringify(rec.sites);
+    const after = Array.from(rowEl.querySelectorAll("[data-site-tags] input:checked")).map(i => i.value).sort().join("|");
+    if (before !== after) changed.push("sites");
+  }
+  rowEl.dataset.gridRec = JSON.stringify(now);
+  return { rowEl, changed };
+}
+
 function onParseTickets() {
   const statusEl = document.getElementById("pasteStatus");
   if (!gridHasContent()) {
@@ -2033,44 +2162,61 @@ function onParseTickets() {
     return;
   }
   const existingKeys = collectAllExistingKeys();
+  // A ticket without a key is matched on section + summary, so Parse twice never doubles it.
+  const keylessId = (section, summary) => "|" + section + "|" + String(summary || "").trim().toLowerCase();
+  Object.keys(SECTION_CONFIG).forEach(sec => {
+    document.querySelectorAll(`#${sec}-rows .ticket-row`).forEach(rowEl => {
+      const k = rowEl.querySelector('[data-field="key"]');
+      const sm = rowEl.querySelector('[data-field="summary"]');
+      if (k && !k.value.trim() && sm && sm.value.trim()) existingKeys.add(keylessId(sec, sm.value));
+    });
+  });
   const seenInBatch = new Set();
   const skipped = [];
+  const updatedKeys = [];
   let backfilled = 0;
   const counts = { bizconfig: 0, req: 0, tasks: 0, cdd: 0 };
   records.forEach(rec => {
-    const normKey = (rec.key || "").trim().toUpperCase();
-    if (normKey && (existingKeys.has(normKey) || seenInBatch.has(normKey))) {
-      skipped.push(rec.key);
-      // The ticket itself already exists (by key), so it's not re-added --
-      // but if this paste is carrying test-case data for it (e.g. someone
-      // parsed once without test-case numbers, then went back and filled
-      // them into the grid for the same tickets), that data would otherwise
-      // silently vanish. Backfill just the TSR fields on the existing row,
-      // only where the incoming value is non-blank, so already-entered
-      // Release Notes fields are never touched or clobbered by a stale paste.
-      const existingRow = findExistingRowByKey(normKey);
+    const keyTrim = (rec.key || "").trim().toUpperCase();
+    const normKey = keyTrim || keylessId(rec.section, rec.summary);
+    if (normKey !== "|" + rec.section + "|" && (existingKeys.has(normKey) || seenInBatch.has(normKey))) {
+      skipped.push(rec.key || rec.summary);
+      const firstTime = !seenInBatch.has(normKey);
+      seenInBatch.add(normKey);
+      let existingRow = keyTrim ? findExistingRowByKey(keyTrim) : null;
+      if (existingRow && firstTime) {
+        const res = updateExistingRowFromRecord(existingRow, rec);
+        existingRow = res.rowEl;
+        if (res.changed.length) updatedKeys.push(rec.key + " (" + res.changed.join(", ") + ")");
+      }
+      // Test-case data from this paste fills blanks on the existing row.
       if (existingRow) {
         let rowChanged = false;
         TSR_EXTRA_FIELDS.forEach(f => {
           const incoming = rec[f];
           if (incoming === undefined || incoming === "") return;
           const input = existingRow.querySelector(`[data-field="${f}"]`);
-          if (input) { input.value = incoming; rowChanged = true; }
+          if (input && input.value !== incoming) { input.value = incoming; rowChanged = true; }
         });
         if (rowChanged) backfilled++;
       }
       return;
     }
-    if (normKey) seenInBatch.add(normKey);
+    seenInBatch.add(normKey);
     const rowEl = addRowWithData(rec.section, rec);
+    rowEl.dataset.gridRec = JSON.stringify(gridRecSnapshot(rec));
     counts[rec.section]++;
   });
   const addedTotal = records.length - skipped.length;
   let msg = `Added ${addedTotal} ticket(s): ${counts.bizconfig} Business Config, ${counts.req} Requirements, ${counts.tasks} Tasks, ${counts.cdd} Defects.`;
-  if (skipped.length) {
-    msg += ` Skipped ${skipped.length} duplicate(s) already present: ${skipped.join(", ")}.`;
-    if (backfilled) msg += ` Updated test-case fields on ${backfilled} of them from this paste.`;
-  }
+  if (updatedKeys.length) msg += ` Updated ${updatedKeys.length} existing ticket(s) from the grid: ${updatedKeys.slice(0, 6).join("; ")}${updatedKeys.length > 6 ? "; ..." : ""}.`;
+  const untouched = skipped.length - updatedKeys.length;
+  if (untouched > 0) msg += ` ${untouched} already up to date.`;
+  if (backfilled) msg += ` Test-case fields filled on ${backfilled}.`;
+  sortAllSectionsByPriority();
+  updateAllSectionCollapseStates();
+  validateForm();
+  renderTsrTotalsPreview();
   statusEl.className = "status-msg ok";
   statusEl.textContent = msg;
   sortAllSectionsByPriority();
@@ -2243,8 +2389,9 @@ function fillSection(xml, key, rows) {
   const nStart = xml.indexOf(naStartTag);
   const nEnd = xml.indexOf(naEndTag) + naEndTag.length;
 
-  if (tStart === -1 || nStart === -1) {
-    throw new Error(`Template markers for section "${key}" not found. The uploaded template may not be compatible.`);
+  if (tStart === -1 || nStart === -1 || tEnd < tStart + tableEndTag.length || nEnd < nStart + naEndTag.length ||
+      xml.indexOf(tableEndTag) < tStart || xml.indexOf(naEndTag) < nStart) {
+    throw new Error(`Template markers for section "${key}" not found or incomplete. The uploaded template may not be compatible.`);
   }
 
   const tableBlock = xml.substring(tStart, tEnd);
@@ -2254,16 +2401,18 @@ function fillSection(xml, key, rows) {
   const rowEndTag = `<!--/ROW:${key}-->`;
   const rowStart = tableBlock.indexOf(rowStartTag);
   const rowEnd = tableBlock.indexOf(rowEndTag) + rowEndTag.length;
+  if (rowStart === -1 || tableBlock.indexOf(rowEndTag) < rowStart) {
+    throw new Error(`Template row markers for section "${key}" not found. The uploaded template may not be compatible.`);
+  }
   const rowTplRaw = tableBlock.substring(rowStart + rowStartTag.length, tableBlock.indexOf(rowEndTag));
 
   let replacement;
   if (rows && rows.length > 0) {
     let cloned = "";
     rows.forEach((r) => {
-      let rowXml = rowTplRaw;
-      Object.keys(r).forEach(tokenKey => {
-        rowXml = rowXml.split(`{{${tokenKey}}}`).join(xmlEscape(r[tokenKey]));
-      });
+      // One pass, so text inside a ticket (even "{{ROW_KEY}}") is never read as a placeholder.
+      const rowXml = rowTplRaw.replace(/\{\{([A-Za-z0-9_]+)\}\}/g, (m, k) =>
+        Object.prototype.hasOwnProperty.call(r, k) ? xmlEscape(r[k]).replace(/\{\{/g, "{\u200B{") : m);
       cloned += rowXml;
     });
     let newTableBlock = tableBlock.substring(0, rowStart) + cloned + tableBlock.substring(rowEnd);
@@ -2333,11 +2482,12 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
   });
 
   const MULTILINE_TOKENS = ["MIGRATION_TEXT", "E2E_TEXT", "APPSETTINGS_TEXT", "WEBCONFIG_TEXT"];
-  Object.keys(scalarTokens).forEach(k => {
+  xml = xml.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => {
+    if (!Object.prototype.hasOwnProperty.call(scalarTokens, k)) return m;
     let val = xmlEscape(scalarTokens[k]);
     // Text typed over several lines keeps its line breaks in Word.
     if (MULTILINE_TOKENS.includes(k)) val = val.replace(/\r?\n/g, '</w:t><w:br/><w:t xml:space="preserve">');
-    xml = xml.split(`{{${k}}}`).join(val);
+    return val.replace(/\{\{/g, "{\u200B{");
   });
 
   const remaining = xml.match(/\{\{[A-Z_]+\}\}/g);

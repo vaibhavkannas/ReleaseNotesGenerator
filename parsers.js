@@ -487,6 +487,8 @@ function parseTicketPaste(text) {
       key: rec.key || "",
       summary: rec.summary || "",
       priority: rec.priority || "Medium",
+      priorityGiven: !!(rec.priority && rec.priority.trim()), // false = cell was blank, "Medium" is only the default
+      datafixGiven: !!(rec.datafix && rec.datafix.trim()),
       type: rec.subType || "",
       datafix: rec.datafix && /^\s*(yes|y|true|x|1)\b/i.test(rec.datafix) ? "Yes" : "No",
       sites: parseSitesToken(rec.sites || ""),
