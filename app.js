@@ -2491,7 +2491,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
   });
 
   const MULTILINE_TOKENS = ["MIGRATION_TEXT", "E2E_TEXT", "APPSETTINGS_TEXT", "WEBCONFIG_TEXT"];
-  xml = xml.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => {
+  xml = xml.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, k) => {
     if (!Object.prototype.hasOwnProperty.call(scalarTokens, k)) return m;
     let val = xmlEscape(scalarTokens[k]);
     // Text typed over several lines keeps its line breaks in Word.
@@ -2499,7 +2499,7 @@ async function buildDocxForSite(templateArrayBuffer, site, sections, siteValues,
     return val.replace(/\{\{/g, "{\u200B{");
   });
 
-  const remaining = xml.match(/\{\{[A-Z_]+\}\}/g);
+  const remaining = xml.match(/\{\{[A-Z0-9_]+\}\}/g);
   const unresolvedTokens = remaining ? [...new Set(remaining)] : [];
   if (unresolvedTokens.length) console.warn("Unresolved tokens:", unresolvedTokens);
 
@@ -2789,7 +2789,7 @@ async function buildTsrDocx(templateArrayBuffer, tickets, releaseVersion, releas
   }
 
   const finalDocXml = await zip.file("word/document.xml").async("string");
-  const remaining = finalDocXml.match(/\{\{[A-Z_]+\}\}/g);
+  const remaining = finalDocXml.match(/\{\{[A-Z0-9_]+\}\}/g);
   const unresolvedTokens = remaining ? [...new Set(remaining)] : [];
   if (unresolvedTokens.length) console.warn("TSR: unresolved tokens:", unresolvedTokens);
 
