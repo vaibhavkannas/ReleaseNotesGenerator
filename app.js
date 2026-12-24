@@ -868,13 +868,9 @@ function applyJiraTypeRules(rows) {
     const issueType = rec[issueTypeIdx] || "";
     const summary = rec[summaryIdx] || "";
 
-    // Datafix: Yes when the Jira "Data Fix" field says so OR the summary
-    // mentions a data fix. Anything else stays as imported (blank/No).
-    // An explicit No in the Jira field stays No; the summary is only used when
-    // the field is blank, and wording like "no data fix needed" is not a data fix.
-    const dfField = String(rec[datafixIdx] || "").trim();
-    if (/^(yes|true|y)\b/i.test(dfField)) rec[datafixIdx] = "Yes";
-    else if (!dfField && /data[\s-]?fix/i.test(summary) && !/\b(no|not|without|non)\b[^.]{0,15}data[\s-]?fix/i.test(summary)) rec[datafixIdx] = "Yes";
+    // Datafix is Yes only when the Jira "Data Fix Provided" field says so.
+    // The summary is never used.
+    if (/^\s*(yes|true|y)\b/i.test(String(rec[datafixIdx] || ""))) rec[datafixIdx] = "Yes";
 
     // Release Notes Section rules (only fill empty cells, never overwrite):
     //  - Bug                    -> Code Drop Defects, always
