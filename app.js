@@ -1175,6 +1175,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // gently, so the person knows what to do if nothing arrives.
     setTimeout(() => {
       if (window.__jiraProgressSeen || window.__jiraImported) return;
+      // Tickets are late: do not keep the saved draft hidden meanwhile.
+      try { const sv = Store.get(AUTOSAVE_KEY); if (sv && isFormStateMeaningful(JSON.parse(sv))) showRestoreBanner(sv); } catch (e) {}
       showJiraWait("⏳ Still getting your tickets from Jira. The Jira tab is not reporting progress" + (window.opener ? "" : " (this tab lost its link to it)") + ". Keep this page open: the tickets still arrive when ready. If they do not, drag the button in the Jira panel to your bookmarks bar again and retry.");
     }, 20000);
     window.__jiraWaitTimer = setTimeout(() => showJiraWait("Still waiting for Jira. Go back to the Jira tab: it shows the progress, or click the bookmark again."), 240000);
