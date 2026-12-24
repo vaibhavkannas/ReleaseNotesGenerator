@@ -169,9 +169,15 @@ function gridHasContent() {
   return Array.from(body.querySelectorAll("td[contenteditable]")).some(td => td.textContent.trim() !== "");
 }
 
+// Extra warning for destructive changes while the grid is shared: the change reaches
+// everyone in the room at once and the shared sheet has no undo.
+function roomWarn() {
+  return window.frngRoomActive ? "\n\nThis grid is shared. The change also reaches everyone in the shared sheet and cannot be undone." : "";
+}
+
 function onClearGrid() {
   if (!gridHasContent()) return;
-  const confirmed = confirm("This clears everything in the paste grid above (sections 4–8 below are left alone). Continue?");
+  const confirmed = confirm("This clears everything in the paste grid above (sections 4–8 below are left alone). Continue?" + roomWarn());
   if (!confirmed) return;
   initGrid();
   document.getElementById("pasteStatus").textContent = "";
@@ -181,7 +187,7 @@ function onClearGrid() {
 function onInsertExampleRows() {
   const body = document.getElementById("pasteGridBody");
   if (gridHasContent()) {
-    const confirmed = confirm("This replaces what's currently in the grid with example rows. Continue?");
+    const confirmed = confirm("This replaces what's currently in the grid with example rows. Continue?" + roomWarn());
     if (!confirmed) return;
   }
   body.innerHTML = "";
@@ -970,8 +976,8 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
   if (gridHasContent()) {
     if (opts.jira) {
       if (confirm(`The grid already has tickets.\n\nOK = UPDATE: keep everything in the grid, add new tickets and fill blank cells from ${sourceLabel}.\nCancel = other options`)) mode = "merge";
-      else if (!confirm(`Replace the whole grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?\nEverything typed in the grid will be lost.`)) return false;
-    } else if (!confirm(`Replace the current grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?`)) return false;
+      else if (!confirm(`Replace the whole grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?\nEverything typed in the grid will be lost.${roomWarn()}`)) return false;
+    } else if (!confirm(`Replace the current grid with ${rows.length - 1} ticket(s) from ${sourceLabel}?${roomWarn()}`)) return false;
   }
   const fieldMap = mapHeaderRow(rows[0]);
   const data = rows.slice(1).map(cells => {

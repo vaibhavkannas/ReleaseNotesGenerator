@@ -14,7 +14,8 @@
  *   rows/<rowId>      one child per grid row: { o: <order>, <column>: <text>, ... }
  *   meta              release version/date shown to guests
  *   presence/<id>     who is here: { k: colour, n: name, o: 1 if owner, r, c, t }
- *   created, closed   timestamps (closed is set just before the owner removes the room)
+ *   created, closed   timestamps (closed is set when the owner stops sharing; the room is then
+ *                     kept 7 days so the owner can restore it, and deleted after that)
  * The database rules only allow access to rooms whose id is 20+ characters, so
  * the long random id in the link is the only key. Anyone with the link can read
  * and edit that room. Hiding buttons for guests is a convenience, not security.
@@ -36,6 +37,8 @@
   var SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
   var ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   var MAX_AGE = 30 * 24 * 3600 * 1000; // rooms older than this are deleted when someone opens them
+  var ARCHIVE_AGE = 7 * 24 * 3600 * 1000; // a stopped room is kept this long, so the owner can restore it
+  var LS_STOP = "frng_stopped_room";      // the owner's stopped rooms: [{ id, t }], newest last
   var LS_NAME = "frng_name";           // the guest's name
   var LS_MY = "frng_my_room";          // the owner's last room, so it can be reconnected
   var LS_OWN = "frng_owner_";          // + room id: this browser created that room
@@ -521,7 +524,12 @@
       return Promise.all([rowsRef.once("value"), roomRef.child("created").once("value"), roomRef.child("closed").once("value")]);
     }).then(function (res) {
       var existing = res[0].val(), created = res[1].val(), closed = res[2].val();
-      if (closed != null) { return fail("The owner has stopped sharing this sheet."); }
+      if (closed != null) {
+        if (Date.now() - closed > ARCHIVE_AGE) {
+          return roomRef.remove().then(function () { fail("The owner stopped sharing this sheet more than 7 days ago, so it was deleted."); }, function () { fail("The owner has stopped sharing this sheet."); });
+        }
+        return fail("The owner has stopped sharing this sheet.");
+      }
       if (!opts.fresh && !existing && created == null) { return fail("This shared sheet does not exist. It was stopped by its owner or it expired."); }
       if (created != null && Date.now() - created > MAX_AGE) {
         var gone = roomRef;
@@ -531,7 +539,7 @@
       last = {}; mine = {}; changedIds = {}; sawCreated = created != null;
       if (existing || !opts.owner) {
         // Reconnecting as owner replaces this page's grid with the room's data: confirm if it holds other work.
-        if (opts.owner && existing && typeof gridHasContent === "function" && gridHasContent() &&
+        if (opts.owner && existing && !opts.confirmed && typeof gridHasContent === "function" && gridHasContent() &&
             !confirm("Reconnecting shows the shared sheet's tickets and replaces what is on this page now. Continue?")) {
           return fail("Reconnect cancelled. Your grid was left as it is.");
         }
@@ -654,7 +662,7 @@
     ask("Share this grid with other BAs?", [
       "They open your link and fill in their own tickets. You see every change here, instantly.",
       "Only the ticket grid and the release version and date are shared, not the rest of your release notes.",
-      "The tickets are stored on Google Firebase until you click Stop sharing, or for 30 days at most.",
+      "The tickets are stored on Google Firebase until you click Stop sharing, or for 30 days at most. After Stop sharing they are kept 7 more days, so you can restore the link.",
       "Anyone who has the link can see and edit the tickets, so send it only to your team."
     ], "Start sharing and copy link", "Cancel").then(function (ok) {
       if (!ok) return;
@@ -672,23 +680,40 @@
       attach(id, { owner: true, fresh: true });
     });
   }
+  // Download an Excel copy of the tickets before anything is stopped, as a backup.
+  function backupDownload() {
+    try {
+      var btn = $("downloadGridBtn");
+      if (btn && typeof JSZip !== "undefined" && typeof gridHasContent === "function" && gridHasContent()) { btn.click(); return true; }
+    } catch (e) {}
+    return false;
+  }
+  var stopping = false;
   function stopSharing() {
-    if (!rowsRef || !isOwner) return;
+    if (!rowsRef || !isOwner || stopping) return;
     ask("Stop sharing this grid?", [
       "The link stops working for everyone. People who are on the page keep their own copy.",
-      "Your grid here stays exactly as it is."
+      "An Excel copy of the tickets downloads first, as a backup.",
+      "Your grid here stays exactly as it is.",
+      "The shared tickets stay on Google Firebase for 7 days, so you can restore the same link if this was a mistake. After that they are deleted."
     ], "Stop sharing", "Keep sharing", true).then(function (ok) {
-      if (!ok || !roomRef) return;
+      if (!ok || !roomRef || stopping) return;
+      stopping = true;
       var ref = roomRef, id = roomId;
       status("Stopping…");
-      // tell the guests first, so they keep their copy, then remove the data
+      var saved = backupDownload();
+      // tell the guests first, so they keep their copy. The room is kept (not removed) for 7 days.
       ref.child("closed").set(Date.now()).then(function () {
         return new Promise(function (r) { setTimeout(r, 1500); });
-      }).then(function () { stopSync(true); /* detach first, so removing the room does not empty this grid */ return ref.remove(); }).then(function () {
+      }).then(function () {
+        stopSync(true); /* detach first, so the guests' updates do not touch this grid */
         lsDel(LS_MY);
+        addStopped(id);
+        stopping = false;
         backToNormal();
-        notice("Sharing stopped. Your grid is still here; the link no longer works.", true);
-      }, function (e) { status("Could not stop sharing: " + (e && e.message ? e.message : e), true); });
+        notice("Sharing stopped" + (saved ? ". An Excel backup was downloaded" : "") + ". Your grid is still here and the link no longer works. You can restore the link for 7 days.", true);
+        offerRestore();
+      }, function (e) { stopping = false; status("Could not stop sharing: " + (e && e.message ? e.message : e), true); });
     });
   }
   function leave() {
@@ -707,15 +732,16 @@
   }
 
   // ---- reconnecting to your own room after closing the page ----
-  function checkResume() {
+  function offerReconnect() {
     var raw = lsGet(LS_MY), my = null;
     try { my = raw ? JSON.parse(raw) : null; } catch (e) { my = null; }
-    if (!my || !/^[A-Za-z0-9]{20,64}$/.test(my.id || "") || Date.now() - (my.t || 0) > MAX_AGE) { if (raw) lsDel(LS_MY); return; }
+    if (!my || !/^[A-Za-z0-9]{20,64}$/.test(my.id || "") || Date.now() - (my.t || 0) > MAX_AGE) { if (raw) lsDel(LS_MY); return false; }
     var box = $("roomResume");
-    if (!box) return;
+    if (!box) return false;
     // Opened from a Jira tab by the bookmark: fresh tickets are on the way, so
     // do not offer to reconnect (the live sheet keeps running in its own tab).
-    try { if (/\.atlassian\.net$/.test(new URL(document.referrer).hostname)) return; } catch (e) {}
+    try { if (/\.atlassian\.net$/.test(new URL(document.referrer).hostname)) return true; } catch (e) {}
+    resumeText("Your shared sheet is still live.", "Reconnect", "Forget it");
     $("roomResumeInfo").textContent = "Started " + new Date(my.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + ". Reconnecting loads the tickets your team added.";
     box.hidden = false;
     $("roomResumeBtn").onclick = function () {
@@ -725,6 +751,106 @@
       attach(my.id, { owner: true, fresh: false });
     };
     $("roomResumeForget").onclick = function () { lsDel(LS_MY); box.hidden = true; };
+    return true;
+  }
+
+  // ---- restoring a room the owner stopped (kept for 7 days) ----
+  function resumeText(head, okLabel, noLabel) {
+    var h = $("roomResumeHead"); if (h) h.textContent = head;
+    var b = $("roomResumeBtn"); if (b) b.textContent = okLabel;
+    var f = $("roomResumeForget"); if (f) f.textContent = noLabel;
+  }
+  function stoppedList() {
+    var raw = lsGet(LS_STOP), list = [];
+    try { list = raw ? JSON.parse(raw) : []; } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    return list.filter(function (s) { return s && /^[A-Za-z0-9]{20,64}$/.test(s.id || "") && s.t > 0; });
+  }
+  function saveStopped(list) { if (list.length) lsSet(LS_STOP, JSON.stringify(list)); else lsDel(LS_STOP); }
+  function addStopped(id) {
+    var list = stoppedList().filter(function (s) { return s.id !== id; });
+    list.push({ id: id, t: Date.now() });
+    saveStopped(list);
+  }
+  function dropStopped(id) { saveStopped(stoppedList().filter(function (s) { return s.id !== id; })); }
+  function stoppedInfo(id) {
+    var list = stoppedList();
+    if (id) return list.filter(function (s) { return s.id === id; })[0] || null;
+    return list.length ? list[list.length - 1] : null;
+  }
+  function ensureDb() {
+    return loadFirebase().then(function () {
+      var app = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(FIREBASE_CONFIG);
+      db = app.database();
+      return db;
+    });
+  }
+  // Removes a stopped room, but only while it is still stopped (a restore in another tab keeps it).
+  function purgeStopped(id) {
+    return ensureDb().then(function () {
+      var ref = db.ref("rooms/" + id);
+      return ref.child("closed").once("value").then(function (c) {
+        if (c.val() == null) { dropStopped(id); return false; } // restored or already gone
+        return ref.remove().then(function () { dropStopped(id); return true; });
+      });
+    });
+  }
+  function offerRestore(entry) {
+    var s = entry || stoppedInfo(), box = $("roomResume");
+    if (!s || !box || Date.now() - s.t > ARCHIVE_AGE) return false;
+    var until = new Date(s.t + ARCHIVE_AGE).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    resumeText("You stopped sharing.", "Restore the link", "Delete it now");
+    $("roomResumeInfo").textContent = "The tickets are kept until " + until + ". Restoring brings back the same link for your team.";
+    box.hidden = false;
+    $("roomResumeBtn").onclick = function () {
+      if (Date.now() - s.t > ARCHIVE_AGE) {
+        box.hidden = true;
+        purgeStopped(s.id).catch(function () {});
+        notice("The 7 days are over, so the shared tickets were deleted. Start sharing again for a new link.", true);
+        return;
+      }
+      // ask about replacing this page's grid BEFORE the room is reopened, so Cancel leaves the room stopped
+      if (typeof gridHasContent === "function" && gridHasContent() &&
+          !confirm("Restoring shows the shared sheet's tickets and replaces what is on this page now. Continue?")) return;
+      box.hidden = true;
+      status("Restoring…");
+      ensureDb().then(function () {
+        var ref = db.ref("rooms/" + s.id);
+        return Promise.all([ref.child("created").once("value"), ref.child("rows").once("value"), ref.child("closed").once("value")]).then(function (r) {
+          if (r[0].val() == null && r[1].val() == null) { dropStopped(s.id); notice("The shared tickets were already deleted. Start sharing again for a new link.", true); return; }
+          if (r[2].val() == null) { dropStopped(s.id); notice("This link is already live again in another window.", true); return; }
+          if (r[0].val() != null && Date.now() - r[0].val() > MAX_AGE) {
+            return ref.remove().then(function () { dropStopped(s.id); notice("The shared tickets were older than 30 days, so they were deleted. Start sharing again for a new link.", true); });
+          }
+          return ref.child("closed").remove().then(function () {
+            dropStopped(s.id);
+            lsSet(LS_OWN + s.id, "1");
+            lsSet(LS_MY, JSON.stringify({ id: s.id, t: Date.now() }));
+            history.replaceState(null, "", location.pathname + location.search + "#room=" + s.id);
+            roomId = s.id; setGuest(false); status("Connecting…"); showBar(true);
+            attach(s.id, { owner: true, fresh: false, confirmed: true });
+          });
+        });
+      }).catch(function (e) { box.hidden = false; notice("Could not restore the link: " + (e && e.message ? e.message : e), true); });
+    };
+    $("roomResumeForget").onclick = function () {
+      ask("Delete the kept tickets now?", ["The shared tickets are removed from Google Firebase.", "The old link can then no longer be restored."], "Delete now", "Keep them", true).then(function (ok) {
+        if (!ok) return;
+        purgeStopped(s.id).then(function (removed) { box.hidden = true; notice(removed ? "The kept tickets were deleted." : "Nothing was deleted: the link was restored in another window.", true); }, function (e) { notice("Could not delete: " + (e && e.message ? e.message : e), true); });
+      });
+    };
+    return true;
+  }
+  // A stopped room that is older than the keep time is deleted the next time the owner opens the app.
+  function cleanStopped() {
+    stoppedList().forEach(function (s) {
+      if (Date.now() - s.t > ARCHIVE_AGE) purgeStopped(s.id).catch(function () {});
+    });
+  }
+  function checkResume() {
+    cleanStopped();
+    if (offerReconnect()) return;
+    offerRestore();
   }
 
   // ---- the guest's name ----
@@ -759,7 +885,13 @@
     if (pb) pb.addEventListener("click", function () { changedIds = {}; renderChangeNote(); });
 
     var m = location.hash.match(/room=([A-Za-z0-9]{20,64})/);
-    if (m) {
+    var stoppedHere = m ? stoppedInfo(m[1]) : null;
+    if (m && stoppedHere && !/[#&]as=guest\b/.test(location.hash) && Date.now() - stoppedHere.t <= ARCHIVE_AGE) {
+      // the owner opened the link of a sheet they stopped: offer Restore, not the guest error page
+      history.replaceState(null, "", location.pathname + location.search);
+      cleanStopped();
+      offerRestore(stoppedHere);
+    } else if (m) {
       var forceGuest = /[#&]as=guest\b/.test(location.hash);
       var owner = lsGet(LS_OWN + m[1]) === "1" && !forceGuest;
       roomId = m[1];

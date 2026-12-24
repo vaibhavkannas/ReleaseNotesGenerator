@@ -242,6 +242,12 @@
     return lines.join("\r\n");
   }
   function clearRange() {
+    if (window.frngRoomActive) {
+      // clearing many filled cells in a shared sheet empties them for everyone, with no undo
+      var filled = 0;
+      eachCell(function (td) { if ((td.textContent || "").trim()) filled++; });
+      if (filled > 5 && !window.confirm("Clear " + filled + " cells that have data? This also clears them for everyone in the shared sheet, and it cannot be undone.")) return;
+    }
     eachCell(function (td) { td.textContent = ""; });
     changed();
   }
@@ -308,7 +314,7 @@
     if (window.frngRoomActive) {
       var withData = 0;
       for (var q = rc.r1; q <= rc.r2; q++) if (rs[q] && visible(rs[q]) && Array.prototype.some.call(rs[q].children, function (td) { return td.isContentEditable && (td.textContent || "").trim(); })) withData++;
-      if (withData && !window.confirm("Delete " + withData + " row" + (withData === 1 ? "" : "s") + " with data? This also removes " + (withData === 1 ? "it" : "them") + " for everyone in the shared sheet.")) return 0;
+      if (withData && !window.confirm("Delete " + withData + " row" + (withData === 1 ? "" : "s") + " with data? This also removes " + (withData === 1 ? "it" : "them") + " for everyone in the shared sheet. It cannot be undone.")) return 0;
     }
     for (var r = rc.r1; r <= rc.r2; r++) if (rs[r] && visible(rs[r])) { rs[r].remove(); removed++; }
     while (body.children.length < GRID_MIN_ROWS) addGridRow(false);
