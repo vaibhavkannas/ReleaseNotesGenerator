@@ -1439,3 +1439,9 @@ body.room-guest .app-header .subtitle { font-size: 12.5px; }
 .ba-chip.ba-full { background: #e3f5ea; border-color: #9bd3b0; }
 .ba-chip.ba-none { background: #fff4e0; border-color: #f0c987; }
 .ba-warn { margin-top: 6px; font-size: 12.5px; color: #8a4b00; background: #fff4e0; border: 1px solid #f0c987; border-radius: 6px; padding: 5px 8px; }
+.update-banner { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 9999; background: #123b57; color: #fff; padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.3); font-size: 14px; display: flex; gap: 10px; align-items: center; }
+.hist-row { font-size: 12.5px; color: #123b57; padding: 3px 0; border-bottom: 1px solid #e3ecf2; }
+.guest-who.gw-modal { position: fixed; inset: 0; z-index: 10000; margin: 0; padding: 16px; border: 0; border-radius: 0; background: rgba(12, 35, 52, .72); display: flex; align-items: center; justify-content: center; box-shadow: none; }
+.gw-card { background: #fff; border-radius: 14px; padding: 20px 22px; width: min(560px, 100%); max-height: 90vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.gw-card .gw-title { font-size: 16px; }
+body.gw-locked { overflow: hidden; }

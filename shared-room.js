@@ -376,7 +376,7 @@
   function renderWho() {
     var box = $("guestWho");
     if (!box) return;
-    if (!isGuest || !active) { box.hidden = true; box.textContent = ""; whoSig = ""; return; }
+    if (!isGuest || !active) { box.hidden = true; box.textContent = ""; whoSig = ""; document.body.classList.remove("gw-locked"); return; }
     var list = spocList();
     var picking = !myName || changingName;
     var st = stats(), nextN = picking ? 0 : nextTargets().length, isDone = !!(myName && doneMap[nameKey(myName)]);
@@ -389,9 +389,11 @@
     whoSig = sig;
     box.textContent = "";
     box.hidden = false;
+    box.className = "guest-who" + (picking ? " gw-modal" : "");
+    document.body.classList.toggle("gw-locked", picking);
     if (picking) {
       var t = document.createElement("div"); t.className = "gw-title";
-      t.innerHTML = "Who are you? <span>Click your name to see your tickets.</span>";
+      t.innerHTML = "Who are you? <span>Click your name to open the sheet and see your tickets.</span>";
       box.appendChild(t);
       var grid = document.createElement("div"); grid.className = "gw-grid";
       list.forEach(function (x) {
@@ -422,6 +424,9 @@
         cancel.addEventListener("click", function () { changingName = false; askingOther = false; whoSig = ""; renderWho(); });
         box.appendChild(cancel);
       }
+      var card = document.createElement("div"); card.className = "gw-card"; card.setAttribute("role", "dialog"); card.setAttribute("aria-modal", "true"); card.setAttribute("aria-label", "Choose your name");
+      while (box.firstChild) card.appendChild(box.firstChild);
+      box.appendChild(card);
     } else {
       var me = document.createElement("div"); me.className = "gw-me";
       var who = document.createElement("span"); who.className = "gw-who";
@@ -477,11 +482,22 @@
       if (la === lb || Math.min(la.length, lb.length) < 4) continue;
       if (a.count < b.count || (a.count === b.count && i < j)) { if (lev(la, lb) <= (Math.max(la.length, lb.length) > 8 ? 2 : 1)) warns.push({ bad: a, good: b }); }
     }
-    var sig = list.map(function (x) { var p = per[x.name.toLowerCase()] || {}; return x.name + ":" + p.t + "/" + p.d + (doneMap[nameKey(x.name)] ? "!" : ""); }).join("|") + "#" + blank + "#" + warns.length;
+    var baOpen = !!window.frngBAOpen, doneN = 0;
+    list.forEach(function (x) { var p = per[x.name.toLowerCase()] || { t: 0, d: 0 }; if (doneMap[nameKey(x.name)] && p.t > 0 && p.d === p.t) doneN++; });
+    var sig = list.map(function (x) { var p = per[x.name.toLowerCase()] || {}; return x.name + ":" + p.t + "/" + p.d + (doneMap[nameKey(x.name)] ? "!" : ""); }).join("|") + "#" + blank + "#" + warns.map(function (w) { return w.bad.name + ">" + w.good.name; }).join(",") + "#" + histOpen + "#" + baOpen;
     if (sig === ownerSig) return;
     ownerSig = sig; box.textContent = ""; box.hidden = !list.length && !blank;
     if (box.hidden) return;
-    var t = document.createElement("div"); t.className = "ba-title"; t.textContent = "BA progress"; box.appendChild(t);
+    var t = document.createElement("div"); t.className = "ba-title";
+    t.textContent = "BA progress" + (list.length ? " · " + doneN + " of " + list.length + " done" : "");
+    if (list.length && doneN === list.length && !blank) t.textContent += " — all done, ready to Parse";
+    var hb = document.createElement("button"); hb.type = "button"; hb.className = "link-btn"; hb.style.marginLeft = "12px";
+    hb.textContent = histOpen ? "Hide history" : "Recent changes";
+    hb.addEventListener("click", function () { histOpen = !histOpen; ownerSig = ""; renderOwner(); renderHistory(); });
+    var lb = document.createElement("button"); lb.type = "button"; lb.className = "link-btn"; lb.style.marginLeft = "12px";
+    lb.textContent = baOpen ? "Hide BA list" : "Show BA list"; lb.title = "Per-BA progress";
+    lb.addEventListener("click", function () { window.frngBAOpen = !window.frngBAOpen; ownerSig = ""; renderOwner(); });
+    t.appendChild(lb); t.appendChild(hb); box.appendChild(t);
     var wrap = document.createElement("div"); wrap.className = "ba-list";
     list.forEach(function (x) {
       var p = per[x.name.toLowerCase()] || { t: 0, d: 0 }, dn = !!doneMap[nameKey(x.name)];
@@ -491,10 +507,17 @@
       wrap.appendChild(c);
     });
     if (blank) { var bc = document.createElement("span"); bc.className = "ba-chip ba-none"; bc.textContent = "No BA SPOC: " + blank; wrap.appendChild(bc); }
-    box.appendChild(wrap);
+    if (baOpen) box.appendChild(wrap);
     warns.slice(0, 5).forEach(function (w) {
       var d = document.createElement("div"); d.className = "ba-warn";
-      d.textContent = "Check spelling: \"" + w.bad.name + "\" (" + w.bad.count + ") looks like \"" + w.good.name + "\" (" + w.good.count + "). Tickets with a different spelling will not show under the same name.";
+      d.appendChild(document.createTextNode("Check spelling: \"" + w.bad.name + "\" (" + w.bad.count + ") looks like \"" + w.good.name + "\" (" + w.good.count + "). Tickets with a different spelling will not show under the same name."));
+      var rb = document.createElement("button"); rb.type = "button"; rb.className = "btn btn-secondary btn-sm"; rb.style.marginLeft = "8px";
+      rb.textContent = "Rename to \"" + w.good.name + "\"";
+      rb.addEventListener("click", function () {
+        if (!window.confirm("Change \"" + w.bad.name + "\" to \"" + w.good.name + "\" in every ticket?")) return;
+        renameBA(w.bad.name, w.good.name);
+      });
+      d.appendChild(rb);
       box.appendChild(d);
     });
   }
@@ -530,7 +553,7 @@
       });
     }
 
-    var seen = {};
+    var seen = {}, edits = [];
     trs.forEach(function (tr) {
       var id = tr.dataset.rid, vals = valuesOf(tr), o = orders[id], l = last[id];
       seen[id] = true;
@@ -545,6 +568,7 @@
       GRID_COLUMNS.forEach(function (c, j) {
         if (vals[j] !== l.v[j]) {
           updates["rows/" + id + "/" + c] = vals[j] === "" ? null : vals[j];
+          edits.push({ id: id, c: c, o: l.v[j], v: vals[j], k: vals[GRID_COLUMNS.indexOf("key")] });
           l.v[j] = vals[j];
           n++;
         }
@@ -554,12 +578,116 @@
       if (!seen[id]) { updates["rows/" + id] = null; delete last[id]; n++; }
     });
     if (!n) return;
+    var logUp = logEdits(edits);
+    if (Object.keys(logUp).length) { try { rowsRef.parent.update(logUp).catch(function () {}); } catch (x) {} } // separate write: a refused log never blocks saving rows
     rowsRef.parent.update(updates).then(function () {
       if (!offline) status("Live · saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
     }, function (e) {
       status("Could not save: " + (e && e.message ? e.message : e), true);
     });
   }
+  // ---- edit history: who changed which cell (owner can undo) ----
+  var logKeys = {}, histOpen = false, LOG_KEEP = 300, LOG_SHOW = 60;
+  function cut(t) { t = String(t == null ? "" : t); return t.length > 500 ? t.slice(0, 500) : t; }
+  function logEdits(edits) {
+    var up = {};
+    if (!edits.length) return up;
+    var who = myName || (isOwner ? "Owner" : "Guest"), now = Date.now();
+    if (edits.length > 40) { up["log/" + rnd(12)] = { n: who, t: now, c: "*", v: edits.length + " cells changed at once" }; logKeys = {}; return up; }
+    edits.forEach(function (e) {
+      var key = e.id + "|" + e.c, p = logKeys[key], k;
+      if (p && now - p.t < 60000 && p.v === e.o) { // same person still typing in one cell: one entry; only value and time change
+        p.t = now; p.v = e.v;
+        up["log/" + p.k + "/v"] = cut(e.v); up["log/" + p.k + "/t"] = now;
+      } else {
+        k = rnd(12); logKeys[key] = { k: k, t: now, v: e.v };
+        up["log/" + k] = { n: who, t: now, i: e.id, k: cut(e.k), c: e.c, o: cut(e.o), v: cut(e.v) };
+      }
+    });
+    return up;
+  }
+  function colLabel(c) {
+    var s = String(c).replace(/([A-Z])/g, " $1").toLowerCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function shortText(t) { t = String(t == null ? "" : t); return t.length > 40 ? t.slice(0, 40) + "…" : t; }
+  function renderHistory() {
+    var box = $("roomHist");
+    if (!box) return;
+    if (!histOpen || !isOwner || isGuest || !active || !roomRef) { box.hidden = true; box.textContent = ""; return; }
+    roomRef.child("log").once("value").then(function (s) {
+      var v = s.val() || {}, ids = Object.keys(v).sort(function (a, b) { return (v[b].t || 0) - (v[a].t || 0); });
+      ids.slice(LOG_KEEP).forEach(function (id) { try { roomRef.child("log").child(id).remove(); } catch (e) {} });
+      box.textContent = ""; box.hidden = false;
+      var h = document.createElement("div"); h.className = "ba-title"; h.textContent = "Recent changes";
+      var rf = document.createElement("button"); rf.type = "button"; rf.className = "link-btn"; rf.textContent = "Refresh"; rf.style.marginLeft = "10px";
+      rf.addEventListener("click", renderHistory);
+      h.appendChild(rf); box.appendChild(h);
+      if (!ids.length) { var em = document.createElement("div"); em.className = "ba-warn"; em.style.background = "#eef4f9"; em.style.color = "#123b57"; em.style.borderColor = "#c3dcee"; em.textContent = "No changes recorded yet."; box.appendChild(em); return; }
+      ids.slice(0, LOG_SHOW).forEach(function (id) {
+        var e = v[id], row = document.createElement("div"); row.className = "hist-row";
+        var when = new Date(e.t || 0).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        var txt = document.createElement("span");
+        txt.textContent = e.c === "*" ? when + " · " + (e.n || "Someone") + " · " + e.v
+          : when + " · " + (e.n || "Someone") + " · " + (e.k || "row") + " · " + colLabel(e.c) + ": \"" + shortText(e.o) + "\" → \"" + shortText(e.v) + "\"" + (e.u ? " (undone)" : "");
+        row.appendChild(txt);
+        if (e.c !== "*" && !e.u && e.i) {
+          var ub = document.createElement("button"); ub.type = "button"; ub.className = "link-btn"; ub.textContent = "Undo"; ub.style.marginLeft = "8px";
+          ub.addEventListener("click", function () { undoEdit(id, e); });
+          row.appendChild(ub);
+        }
+        box.appendChild(row);
+      });
+    });
+  }
+  function undoEdit(id, e) {
+    var tr = trById(e.i), ci = GRID_COLUMNS.indexOf(e.c);
+    if (!tr || ci < 0) { window.alert("That ticket is no longer in the sheet."); return; }
+    var td = tr.children[ci], cur = (td.textContent || "").trim();
+    if (cur !== String(e.v == null ? "" : e.v).trim() && !window.confirm("This cell was changed again since (now \"" + shortText(cur) + "\"). Restore \"" + shortText(e.o) + "\" anyway?")) return;
+    td.textContent = e.o == null ? "" : e.o;
+    td.dispatchEvent(new Event("input", { bubbles: true }));
+    try { roomRef.child("log").child(id).update({ u: 1 }); } catch (x) {}
+    delete logKeys[e.i + "|" + e.c];
+    setTimeout(renderHistory, 600);
+  }
+
+  // ---- owner: fix a misspelt BA SPOC name in every ticket ----
+  function renameBA(bad, good) {
+    var si = GRID_COLUMNS.indexOf("baSpoc"), parts = bad.trim().split(/\s+/).map(function (w) { return w.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&"); });
+    var re = new RegExp("(^|[,;/&]\\s*|\\band\\s+)" + parts.join("\\s+") + "(?=\\s*([,;/&]|\\band\\b|$))", "ig"), n = 0;
+    rows().forEach(function (tr) {
+      var td = tr.children[si], t = td.textContent || "", nt = t.replace(re, function (m, pre) { return pre + good; });
+      if (nt !== t) { td.textContent = nt; td.dispatchEvent(new Event("input", { bubbles: true })); n++; }
+    });
+    ownerSig = ""; renderOwner();
+    return n;
+  }
+  // ---- tell people when a newer version of this page has been published ----
+  var verTimer = null;
+  function loadedVersion() {
+    var s = document.querySelector('script[src*="shared-room.js"]'), m = s && /[?&]v=(\d+)/.exec(s.getAttribute("src") || "");
+    return m ? +m[1] : 0;
+  }
+  function checkVersion() {
+    var mine = loadedVersion();
+    if (!mine || !/^https?:/.test(location.protocol) || !window.fetch) return;
+    fetch(location.pathname + "?vc=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      var m = /shared-room\.js\?v=(\d+)/.exec(t || ""), now = m ? +m[1] : 0;
+      if (now > mine) showUpdate();
+    }).catch(function () {});
+  }
+  function showUpdate() {
+    if ($("frngUpdate")) return;
+    var b = document.createElement("div"); b.id = "frngUpdate"; b.className = "update-banner"; b.setAttribute("role", "status");
+    b.appendChild(document.createTextNode("A newer version of this page is available. "));
+    var rb = document.createElement("button"); rb.type = "button"; rb.className = "btn btn-primary btn-sm"; rb.textContent = "Refresh now";
+    rb.addEventListener("click", function () {
+      var u = location.pathname + "?r=" + Date.now() + location.hash; location.replace(u);
+    });
+    b.appendChild(rb); document.body.appendChild(b);
+  }
+  function startVersionCheck() { clearInterval(verTimer); checkVersion(); verTimer = setInterval(checkVersion, 5 * 60 * 1000); }
   var soonT = null;
   function pushSoon() { clearTimeout(soonT); soonT = setTimeout(pushChanges, 250); }
   function tick() { pushChanges(); renderCount(); if (isOwner && !isGuest) renderOwner(); else if (isGuest) renderWho(); }
@@ -804,6 +932,7 @@
       startPresence();
       startMeta();
       startDone();
+      startVersionCheck();
       watchConnection();
       if (!isOwner) watchClosed();
       body.addEventListener("input", pushSoon);
@@ -870,7 +999,7 @@
     [metaRef, presRef, closedRef, createdRef, connRef].forEach(function (r) { if (r) { try { r.off(); } catch (e) {} } });
     metaRef = presRef = closedRef = createdRef = connRef = null;
     if (doneRef) { try { doneRef.off(); } catch (e) {} doneRef = null; }
-    doneMap = {}; ownerSig = "";
+    doneMap = {}; ownerSig = ""; logKeys = {}; histOpen = false; clearInterval(verTimer); renderHistory();
     if (meRef) { try { meRef.remove(); } catch (e) {} }
     body.removeEventListener("focusin", onFocusPres);
     body.removeEventListener("focusout", onCellLeft);
