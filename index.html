@@ -4,18 +4,36 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=129" />
+<link rel="stylesheet" href="style.css?v=130" />
 </head>
 <body>
 <div class="app">
 
+  <div id="howModal" class="how-modal" hidden>
+    <div class="how-card" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+      <div class="how-head"><h2 id="howTitle">How to use this page</h2><button type="button" id="howClose" class="link-btn" aria-label="Close">Close ✕</button></div>
+      <ol class="how-steps">
+        <li><b>Pick the sites</b> and fill in the release details (steps 1 and 2).</li>
+        <li><b>Get the tickets.</b> Open <i>Import tickets from Jira</i> in step 3, type the fix version, and click the button. Jira opens in a new tab: click your <b>Fetch Jira tickets</b> bookmark there. The tickets come back to <b>this page</b>.
+          <span class="how-tip">Always start from this page. If you click the bookmark on a Jira tab you opened yourself, the tickets open in a new page instead, and your earlier work stays in the old one.</span>
+          <span class="how-tip">First time only: drag the bookmark to your bookmarks bar (the panel shows how).</span></li>
+        <li><b>Check the grid.</b> Fix or add anything, then click <b>Parse</b>. Tickets move into the sections below.</li>
+        <li><b>Need your team to fill details?</b> Click <b>Share live</b> and send the link. Each BA picks their name and fills their tickets. You see who is done.</li>
+        <li><b>Generate</b> the Word files. Click <b>Download Excel</b> too, as a backup of the grid.</li>
+      </ol>
+      <div class="how-safe"><b>If something goes wrong</b>
+        <ul><li>Refreshed or closed the page? Click <b>Restore</b> in the banner. Your work is saved automatically.</li>
+        <li>Changed your mind? Use <b>Undo</b> in the message at the bottom.</li>
+        <li>Use <b>Chrome</b> or Edge.</li></ul></div>
+    </div>
+  </div>
   <header class="app-header">
     <div class="app-header-inner">
       <div class="brand">
         <div class="brand-mark">FN</div>
         <div>
           <h1>FOCUS Release Notes Generator</h1>
-          <p class="subtitle">Add your release details and tickets — get release notes docx files back.</p>
+          <p class="subtitle">Add your release details and tickets — get release notes docx files back. <button type="button" id="howBtn" class="link-btn how-btn">How to use</button></p>
         </div>
       </div>
       <div id="guestBar" class="guest-card" hidden>
@@ -524,10 +542,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=129"></script>
-<script src="app.js?v=129"></script>
-<script src="excel-grid.js?v=129"></script>
-<script src="shared-room.js?v=129"></script>
-<script src="extras.js?v=129"></script>
+<script src="parsers.js?v=130"></script>
+<script src="app.js?v=130"></script>
+<script src="excel-grid.js?v=130"></script>
+<script src="shared-room.js?v=130"></script>
+<script src="extras.js?v=130"></script>
 </body>
 </html>

@@ -154,6 +154,15 @@ const priorityOf = () => { const tr = [...document.querySelectorAll("#pasteGridB
     check("restore brings the draft back", await dx.evaluate(() => [...document.querySelectorAll("#pasteGridBody td[data-col=key]")].some(td => td.textContent === "T-X" || td.textContent === "T-9")));
     await dx.close(); await dy.close();
 
+    // how-to panel
+    const hp = await ctx.newPage(); await hp.goto(base); await sleep(500);
+    check("how-to panel is closed until asked", await hp.evaluate(() => getComputedStyle(document.getElementById("howModal")).display === "none"));
+    await hp.click("#howBtn");
+    check("how-to opens", await hp.evaluate(() => getComputedStyle(document.getElementById("howModal")).display !== "none"));
+    await hp.keyboard.press("Escape");
+    check("Esc closes how-to", await hp.evaluate(() => getComputedStyle(document.getElementById("howModal")).display === "none"));
+    await hp.close();
+
     // version banner
     const g1 = await ctx.newPage();
     await g1.goto(base + hash + "&as=guest"); await sleep(1500);

@@ -788,6 +788,17 @@ function openedFromJira() {
   return __fromJira;
 }
 
+// "How to use" panel: opened only when asked for, closes with Esc, a click outside, or Close.
+function initHowTo() {
+  const m = document.getElementById("howModal"), b = document.getElementById("howBtn"), c = document.getElementById("howClose");
+  if (!m || !b) return;
+  const close = () => { m.hidden = true; document.body.classList.remove("gw-locked"); try { b.focus(); } catch (e) {} };
+  b.addEventListener("click", () => { m.hidden = false; document.body.classList.add("gw-locked"); try { c.focus(); } catch (e) {} });
+  c.addEventListener("click", close);
+  m.addEventListener("click", e => { if (e.target === m) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !m.hidden) close(); });
+}
+
 function showJiraWait(msg) {
   let el = document.getElementById("jiraWait");
   if (!el) { el = document.createElement("div"); el.id = "jiraWait"; el.className = "jira-wait"; el.setAttribute("role", "status"); document.body.appendChild(el); }
@@ -1040,6 +1051,7 @@ function importTsvIntoGrid(text, sourceLabel, note, opts) {
 
 function initJiraImport() {
   window.addEventListener("message", onJiraMessage);
+  initHowTo();
   initJiraPanel();
   const link = document.getElementById("jiraBookmarklet");
   if (!link) return;
