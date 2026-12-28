@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=139" />
+<link rel="stylesheet" href="style.css?v=140" />
 </head>
 <body>
 <div class="app">
@@ -33,7 +33,7 @@
         <div class="brand-mark">FN</div>
         <div>
           <h1>FOCUS Release Notes Generator</h1>
-          <p class="subtitle">Add your release details and tickets — get release notes docx files back. <button type="button" id="howBtn" class="link-btn how-btn">How to use</button></p>
+          <p class="subtitle">Add your release details and tickets — get release notes docx files back.</p>
         </div>
       </div>
       <div id="guestBar" class="guest-card" hidden>
@@ -45,13 +45,18 @@
         </div>
         <div id="guestPeople" class="room-people" hidden></div>
       </div>
-      <div class="template-status">
-        <span id="templateStatus"><span class="dot dot-ok"></span><span>Using bundled template</span></span>
-        <button type="button" id="downloadTemplateBtn" class="link-btn">Download bundled template</button>
-        <button type="button" id="uploadTemplateBtn" class="link-btn">Use a different template</button>
-        <button type="button" id="forgetTemplateBtn" class="link-btn hidden">Use bundled template</button>
+      <div class="hdr-actions">
+        <details class="template-status" id="templateMenu">
+          <summary><span id="templateStatus"><span class="dot dot-ok"></span><span>Using bundled template</span></span></summary>
+          <div class="template-menu">
+            <button type="button" id="downloadTemplateBtn" class="menu-item">Download bundled template</button>
+            <button type="button" id="uploadTemplateBtn" class="menu-item">Use a different template</button>
+            <button type="button" id="forgetTemplateBtn" class="menu-item hidden">Use bundled template</button>
+            <p class="privacy-note">🔒 Runs in your browser. Nothing you enter is uploaded, unless you share a live sheet.</p>
+          </div>
+        </details>
         <input type="file" id="templateFile" accept=".docx" hidden />
-        <span class="privacy-note" title="Nothing you enter is uploaded anywhere.">🔒 Runs in your browser</span>
+        <button type="button" id="howBtn" class="hdr-link">How to use</button>
       </div>
       <div class="hdr-gen">
         <button type="button" id="generateBtn" class="btn btn-large">Generate release notes</button>
@@ -544,10 +549,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=139"></script>
-<script src="app.js?v=139"></script>
-<script src="excel-grid.js?v=139"></script>
-<script src="shared-room.js?v=139"></script>
-<script src="extras.js?v=139"></script>
+<script src="parsers.js?v=140"></script>
+<script src="app.js?v=140"></script>
+<script src="excel-grid.js?v=140"></script>
+<script src="shared-room.js?v=140"></script>
+<script src="extras.js?v=140"></script>
 </body>
 </html>

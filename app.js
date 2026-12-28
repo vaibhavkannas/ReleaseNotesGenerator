@@ -1661,6 +1661,15 @@ function getSelectedSites() {
 
 // ---------- Template selection (bundled default / session upload / remembered custom) ----------
 
+// Close the header's template menu after a choice or a click elsewhere.
+document.addEventListener("click", (e) => {
+  const menu = document.getElementById("templateMenu");
+  if (menu.open && (!menu.contains(e.target) || e.target.closest(".menu-item"))) menu.open = false;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.getElementById("templateMenu").open = false;
+});
+
 function arrayBufferToBase64(buf) {
   let binary = "";
   const bytes = new Uint8Array(buf);
