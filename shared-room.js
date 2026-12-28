@@ -945,6 +945,15 @@
         }
         return fail("The owner has stopped sharing this sheet.");
       }
+      if (!opts.fresh && !opts.owner && !existing && created == null && (opts.tries || 0) < 8) {
+        // The owner may still be writing the first rows: wait a little before saying the sheet is missing.
+        status("Waiting for the sheet to be shared…");
+        return new Promise(function (r) { setTimeout(r, 1500); }).then(function () {
+          if (!active || roomId !== id) return;
+          var o2 = {}; for (var k in opts) o2[k] = opts[k]; o2.tries = (opts.tries || 0) + 1;
+          return attach(id, o2);
+        });
+      }
       if (!opts.fresh && !existing && created == null) { return fail("This shared sheet does not exist. It was stopped by its owner or it expired."); }
       if (created != null && Date.now() - created > MAX_AGE) {
         var gone = roomRef;

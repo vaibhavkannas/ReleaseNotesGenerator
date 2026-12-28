@@ -99,6 +99,13 @@ const N = +process.env.N || (REAL ? 200 : 250);
     await guest.waitForSelector("#guestWho .gw-btn", { timeout: REAL ? 60000 : 15000 });
     await guest.waitForFunction(() => document.querySelectorAll("#guestWho .gw-name").length >= 5, null, { timeout: REAL ? 90000 : 15000 }).catch(() => {});
     if (REAL) console.log("[guest] after wait: status=" + JSON.stringify(await guest.evaluate(() => ({ st: (document.getElementById("roomStatus")||{}).textContent, rows: document.querySelectorAll("#pasteGridBody tr").length, who: (document.getElementById("guestWho")||{}).innerText && document.getElementById("guestWho").innerText.slice(0,160) }))));
+    if (REAL && process.env.GDEBUG) console.log("[guest probe] " + JSON.stringify(await guest.evaluate(async id => {
+      const out = {}; const fb = window.firebase; out.hasFb = !!fb; if (!fb || !fb.apps.length) return out;
+      const db = fb.app().database(); const T = (p, ms) => Promise.race([p.then(() => "ok"), new Promise(r => setTimeout(() => r("TIMEOUT"), ms))]);
+      out.connected = await new Promise(r => db.ref(".info/connected").once("value", s => r(s.val())));
+      let t = Date.now(); out.created = await T(db.ref("rooms/" + id + "/created").once("value"), 15000); out.createdMs = Date.now() - t;
+      t = Date.now(); out.rows = await T(db.ref("rooms/" + id + "/rows").once("value"), 40000); out.rowsMs = Date.now() - t;
+      return out; }, hash.replace(/.*room=/, "").replace(/&.*/, ""))));
     const names = await guest.$$eval("#guestWho .gw-name", els => els.map(e => e.textContent).sort());
     check("guest sees all 5 BA names", names.length === 5, names.join(","));
     await guest.locator("#guestWho .gw-btn", { hasText: "Priya Nair" }).click();
