@@ -1,0 +1,75 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[A-Za-z0-9]{20,64}$/)",
+        ".write": "$room.matches(/^[A-Za-z0-9]{20,64}$/)",
+
+        "created": { ".validate": "newData.isNumber()" },
+        "closed": { ".validate": "newData.isNumber()" },
+
+        "meta": {
+          "sites": {
+            "$i": {
+              "n": { ".validate": "newData.isString() && newData.val().length <= 60" },
+              "v": { ".validate": "newData.isString() && newData.val().length <= 60" },
+              "d": { ".validate": "newData.isString() && newData.val().length <= 60" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+
+        "rows": {
+          "$row": {
+            ".validate": "$row.length <= 40",
+            "$col": {
+              ".validate": "($col == 'o' && newData.isNumber()) || ($col != 'o' && newData.isString() && newData.val().length <= 10000)"
+            }
+          }
+        },
+
+        "presence": {
+          "$id": {
+            ".validate": "$id.length <= 64",
+            "k": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "n": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "o": { ".validate": "newData.isNumber()" },
+            "r": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "c": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "done": {
+          "$name": {
+            ".validate": "$name.length <= 80",
+            "n": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "log": {
+          "$entry": {
+            ".validate": "$entry.length <= 40",
+            "n": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "t": { ".validate": "newData.isNumber()" },
+            "i": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "k": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "c": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "o": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "v": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "u": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
