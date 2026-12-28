@@ -364,7 +364,7 @@
   }
   function toggleDone(on, st) {
     if (!doneRef || !myName) return;
-    if (on && st.pTotal > st.pDone && !window.confirm((st.pTotal - st.pDone) + " of your tickets still have missing details. Mark yourself done anyway?")) return;
+    if (on && st.pTotal > st.pDone && !window.confirm((st.pTotal - st.pDone) + " of your tickets still have missing details. If test case details do not apply to a ticket, type N/A in the cell. Mark yourself done anyway?")) return;
     var ref = doneRef.child(nameKey(myName));
     if (on) ref.set({ n: myName, t: Date.now() }); else ref.remove();
   }
@@ -512,7 +512,7 @@
       if (a.count < b.count || (a.count === b.count && i < j)) { if (lev(la, lb) <= (Math.max(la.length, lb.length) > 8 ? 2 : 1)) warns.push({ bad: a, good: b }); }
     }
     var baOpen = !!window.frngBAOpen, doneN = 0;
-    list.forEach(function (x) { var p = per[x.name.toLowerCase()] || { t: 0, d: 0 }; if (doneMap[nameKey(x.name)] && p.t > 0 && p.d === p.t) doneN++; });
+    list.forEach(function (x) { var p = per[x.name.toLowerCase()] || { t: 0, d: 0 }; if (doneMap[nameKey(x.name)] && p.t > 0) doneN++; });
     var sig = list.map(function (x) { var p = per[x.name.toLowerCase()] || {}; return x.name + ":" + p.t + "/" + p.d + (doneMap[nameKey(x.name)] ? "!" : ""); }).join("|") + "#" + blank + "#" + warns.map(function (w) { return w.bad.name + ">" + w.good.name; }).join(",") + "#" + histOpen + "#" + baOpen;
     if (sig === ownerSig) return;
     ownerSig = sig; box.textContent = ""; box.hidden = !list.length && !blank;
@@ -532,7 +532,7 @@
       var p = per[x.name.toLowerCase()] || { t: 0, d: 0 }, dn = !!doneMap[nameKey(x.name)];
       var c = document.createElement("span"); c.className = "ba-chip" + (p.t && p.d === p.t ? " ba-full" : "");
       var full = p.t > 0 && p.d === p.t;
-      c.textContent = (dn && full ? "✓ " : "") + x.name + ": " + p.d + "/" + p.t + (dn ? (full ? " · done" : " · marked done, " + (p.t - p.d) + " incomplete") : "");
+      c.textContent = (dn ? "✓ " : "") + x.name + ": " + p.d + "/" + p.t + (dn ? (full ? " · done" : " · done, " + (p.t - p.d) + " without full details") : "");
       wrap.appendChild(c);
     });
     if (blank) { var bc = document.createElement("span"); bc.className = "ba-chip ba-none"; bc.textContent = "No BA SPOC: " + blank; wrap.appendChild(bc); }

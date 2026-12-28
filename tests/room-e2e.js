@@ -115,9 +115,9 @@ const priorityOf = () => { const tr = [...document.querySelectorAll("#pasteGridB
     check("owner BA list is collapsed by default", !(await owner.locator("#roomBAs .ba-chip").count()));
     await owner.getByRole("button", { name: "Show BA list" }).click();
     const ownerBA = await owner.locator("#roomBAs").innerText();
-    check("owner sees done mark with incomplete count", /Priya Nair: .*marked done, \d+ incomplete/.test(ownerBA), ownerBA);
+    check("owner sees done mark with incomplete count", /Priya Nair: .*done, \d+ without full details/.test(ownerBA), ownerBA);
     check("owner sees spelling warning", /Check spelling: "Jhon Smith"/.test(ownerBA) || /Check spelling: "John Smith"/.test(ownerBA), ownerBA);
-    check("owner sees x of y done", /0 of 3 done/.test(ownerBA), ownerBA);
+    check("owner sees x of y done", /1 of 3 done/.test(ownerBA), ownerBA);
 
     // rename fix
     await owner.locator("#roomBAs .ba-warn button").first().click();
