@@ -1458,3 +1458,6 @@ body.room-guest .how-btn { display: none; }
 .how-tip { display: block; margin-top: 4px; font-size: 13.5px; color: #4a5d6b; }
 .how-safe { background: #f1f6f9; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
 .how-safe ul { margin: 6px 0 0; padding-left: 20px; }
+/* guest bar sits on white: the header-style link would be white on white */
+.gw-me .link-btn { color: #0b6aa6; font-size: 13px; font-weight: 600; text-decoration: underline; padding: 4px 8px; border: 1px solid #c3dcee; border-radius: 6px; background: #f3f9fd; }
+.gw-me .link-btn:hover { background: #e3f1fb; }
