@@ -134,9 +134,10 @@ const N = +process.env.N || (REAL ? 200 : 250);
     const downloads = [];
     owner.on('download', d => downloads.push(d.suggestedFilename()));
     let clickErr = ''; await owner.click('#generateBtn', { timeout: 10000 }).catch(e => { clickErr = String(e).split('\n').slice(0, 6).join(' / '); }); if (clickErr) console.log('click error: ' + clickErr); console.log('readiness: ' + JSON.stringify(await owner.evaluate(() => { validateForm(); return readinessItems.map(i => (i.block ? 'BLOCK ' : 'warn ') + i.text); })));
-    await owner.waitForTimeout(8000);
+    await owner.waitForFunction(() => (document.getElementById('generatedFilesPanel').textContent || '').trim().length > 0 || /error/i.test(document.getElementById('statusMsg').textContent || ''), null, { timeout: 60000 }).catch(() => {});
+    const genMs = Date.now() - t0;
     const gen = await owner.evaluate(() => ({ status: (document.getElementById('statusMsg').textContent || '').trim().slice(0, 200), panel: (document.getElementById('generatedFilesPanel').textContent || '').trim().slice(0, 160), cls: document.getElementById('statusMsg').className }));
-    check('Generate finishes with 250 tickets and no error', (downloads.length > 0 || gen.panel.length > 0) && !/is-bad|error/.test(gen.cls) && errors.length === 0, (Date.now() - t0) + ' ms ' + JSON.stringify(gen) + ' downloads ' + downloads.length);
+    check('Generate finishes with 250 tickets and no error', (downloads.length > 0 || gen.panel.length > 0) && !/is-bad|error/.test(gen.cls) && errors.length === 0, genMs + ' ms ' + JSON.stringify(gen) + ' downloads ' + downloads.length);
   } catch (e) { fail++; console.log("FAIL test crashed: " + (e && e.stack || e)); }
   finally {
     await browser.close(); server.close();
