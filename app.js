@@ -2745,6 +2745,19 @@ async function buildTsrExcelBytes(embeddedXlsxBytes, tickets, sheetName, xlsxTit
   let sheetXml = await zip.file("xl/worksheets/sheet1.xml").async("string");
   sheetXml = buildTsrSheetXml(sheetXml, tickets);
   zip.file("xl/worksheets/sheet1.xml", sheetXml);
+  // The template's shared-strings table still holds an old release's tickets. Turn the few cells that use it
+  // (the header row) into inline strings and empty the table, so no old data stays inside the file.
+  const sstFile = zip.file("xl/sharedStrings.xml");
+  if (sstFile) {
+    const sstXml = await sstFile.async("string");
+    const strings = Array.from(sstXml.matchAll(/<si>([\s\S]*?)<\/si>/g)).map(m => Array.from(m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map(t => t[1]).join(""));
+    sheetXml = sheetXml.replace(/<c ([^>]*?)t="s"([^>]*)><v>(\d+)<\/v><\/c>/g, (m, pre, post, idx) =>
+      strings[+idx] === undefined ? m : `<c ${pre}t="inlineStr"${post}><is><t xml:space="preserve">${strings[+idx]}</t></is></c>`);
+    if (!/t="s"/.test(sheetXml)) {
+      zip.file("xl/worksheets/sheet1.xml", sheetXml);
+      zip.file("xl/sharedStrings.xml", sstXml.replace(/<si>[\s\S]*<\/si>/, "").replace(/(count|uniqueCount)="\d+"/g, '$1="0"'));
+    }
+  }
 
   let workbookXml = await zip.file("xl/workbook.xml").async("string");
   workbookXml = buildTsrWorkbookXml(workbookXml, sheetName);
