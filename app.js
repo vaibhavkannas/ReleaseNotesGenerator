@@ -252,18 +252,15 @@ function jiraFetchBookmarklet(appUrl) {
     alert("Open a Jira page (https://odessainc.atlassian.net/...) first, then click this bookmark there.\nYou are on: " + location.origin);
     return;
   }
-  var lastJql = "";
-  try { lastJql = localStorage.getItem("frng_last_jql") || ""; } catch (e) {}
   var urlJql = new URLSearchParams(location.search).get("jql");
   // Opened from the app's "Open in Jira" button: the search is already in the
   // address, so import straight away without asking again.
   var fromApp = window.name === "frng_jira" && !!urlJql;
-  var jql = urlJql || lastJql;
+  var jql = urlJql || ""; // the prompt starts blank: no old search is pre-filled
   if (!fromApp) jql = prompt("Fix version (e.g. 118.7.31.2), ticket keys, or a JQL:", jql);
   if (!jql || !jql.trim()) return;
   // plain input is turned into a JQL: ticket keys, or one/more fix versions
   jql = jqlFromInput(jql);
-  try { localStorage.setItem("frng_last_jql", jql); } catch (e) {}
   var appWin = null, viaOpener = false;
   if (fromApp) {
     try { if (window.opener && !window.opener.closed) { appWin = window.opener; viaOpener = true; } } catch (e) { appWin = null; }
