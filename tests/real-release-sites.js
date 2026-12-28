@@ -83,6 +83,8 @@ const VER = { "Core": ["118.7.41.1", "7.41.1", "4.24.12"], "Partner Portal": ["1
     check(site + ": has its own tickets", own.every(k => t.includes(k)), own.join(","));
     check(site + ": has no other site's tickets", other.every(k => !t.includes(k)), other.filter(k => t.includes(k)).join(","));
     check(site + ": shows its own versions", t.includes(VER[site][1]) && t.includes(VER[site][2]), VER[site].join(" / "));
+    { const dx = await rd(f, null, "word/document.xml"); const refs = [...dx.matchAll(/PAGEREF\s+(_Toc\w+)/g)].map(m => m[1]), marks = new Set([...dx.matchAll(/<w:bookmarkStart[^>]*w:name="([^"]+)"/g)].map(m => m[1])); const miss = refs.filter(r => !marks.has(r));
+      check(site + ": every contents-page entry points to a real heading (no 'Error! Bookmark not defined')", refs.length > 0 && miss.length === 0, miss.join(",")); }
     check(site + ": no leftover {{ }} placeholders", !/\{\{[A-Z0-9_]+\}\}/.test(t), (t.match(/\{\{[A-Z0-9_]+\}\}/g) || []).join(","));
     check(site + ": Cross-Site row " + (site === "Partner Portal" ? "present" : "absent"), /Cross-Site/i.test(t) === (site === "Partner Portal"), "");
     const secOf = (k) => { const i = t.indexOf(k); return i < 0 ? -1 : i; };
