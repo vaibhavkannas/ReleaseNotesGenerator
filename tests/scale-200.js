@@ -1,4 +1,5 @@
-// Run with:  node tests/scale-200.js
+// Run with:  node tests/scale-200.js          (fake in-memory Firebase, 250 tickets)
+//            REAL=1 node tests/scale-200.js   (REAL Firebase, 200 tickets; the test room is deleted at the end)
 // Scale test: 250 tickets (more than the 200 required) through grid, Parse, autosave,
 // shared room (owner + guest) against the fake Firebase. Reports timings.
 const http = require("http"), fs = require("fs"), path = require("path"), cp = require("child_process");
@@ -14,6 +15,8 @@ function findChromium() {
   return undefined;
 }
 const APP = path.join(__dirname, "..");
+const REAL = !!process.env.REAL;
+let roomIdSeen = null;
 const server = http.createServer((q, s) => {
   const u = decodeURIComponent(q.url).split("?")[0];
   if (u === "/__fakefb.js") { s.writeHead(200, { "Content-Type": "text/javascript" }); return s.end(fs.readFileSync(path.join(__dirname, "fakefb.js"))); }
@@ -22,13 +25,13 @@ const server = http.createServer((q, s) => {
   fs.readFile(f, (e, d) => {
     if (e) { s.writeHead(404); return s.end(); }
     const t = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" }[path.extname(f)] || "application/octet-stream";
-    if (path.extname(f) === ".html") d = Buffer.from(d.toString().replace(/<script src="shared-room\.js/, '<script src="/__fakefb.js"></script>\n<script src="shared-room.js'));
+    if (path.extname(f) === ".html" && !REAL) d = Buffer.from(d.toString().replace(/<script src="shared-room\.js/, '<script src="/__fakefb.js"></script>\n<script src="shared-room.js'));
     s.writeHead(200, { "Content-Type": t, "Cache-Control": "no-store" }); s.end(d);
   });
 });
 let pass = 0, fail = 0;
 function check(name, cond, extra) { if (cond) { pass++; console.log("ok   " + name + (extra ? "  (" + extra + ")" : "")); } else { fail++; console.log("FAIL " + name + (extra ? "\n     " + extra : "")); } }
-const N = 250;
+const N = +process.env.N || (REAL ? 200 : 250);
 (async () => {
   const pw = findPlaywright();
   if (!pw) { console.log("SKIP scale-200: playwright-core not found"); return; }
@@ -40,6 +43,7 @@ const N = 250;
     const owner = await ctx.newPage();
     const errors = [];
     owner.on("pageerror", e => errors.push(String(e)));
+    if (process.env.DEBUG) owner.on("console", m => { if (/error|warn/i.test(m.type())) console.log("[owner console] " + m.text().slice(0, 300)); });
     owner.on("dialog", d => d.accept());
     await owner.goto(base);
     const bas = ["Priya Nair", "John Smith", "Ana Lopez", "Wei Chen", "Sam Brown"];
@@ -69,10 +73,10 @@ const N = 250;
     await owner.click("#parseBtn");
     await owner.waitForTimeout(1500);
     const parseMs = Date.now() - t0;
-    const stats = await owner.evaluate(() => {
+    const stats = await owner.evaluate(N => {
       const txt = document.body.innerText;
-      return { hasKey1: txt.includes("TIC03-1001"), hasKeyN: txt.includes("TIC03-1250"), err: [...document.querySelectorAll(".is-bad,.error")].map(e => e.textContent.trim()).filter(Boolean).slice(0, 3) };
-    });
+      return { hasKey1: txt.includes("TIC03-1001"), hasKeyN: txt.includes("TIC03-" + (1000 + N)), err: [...document.querySelectorAll(".is-bad,.error")].map(e => e.textContent.trim()).filter(Boolean).slice(0, 3) };
+    }, N);
     check("Parse completes and shows first and last ticket", stats.hasKey1 && stats.hasKeyN && !stats.err.length, parseMs + " ms " + JSON.stringify(stats.err));
 
     // 3. autosave draft fits storage
@@ -84,18 +88,20 @@ const N = 250;
     t0 = Date.now();
     await owner.click("#shareLiveBtn");
     await owner.getByRole("button", { name: /Start sharing and copy link/ }).click();
-    await owner.waitForFunction(() => window.frngRoomActive === true, null, { timeout: 15000 });
-    const hash = await owner.evaluate(() => location.hash);
+    await owner.waitForFunction(() => window.frngRoomActive === true, null, { timeout: REAL ? 60000 : 15000 });
+    const hash = await owner.evaluate(() => location.hash); if (process.env.DEBUG) { await owner.waitForTimeout(6000); const r = await fetch("https://odessa-releasenotesgenerator-default-rtdb.asia-southeast1.firebasedatabase.app/rooms/" + (hash.match(/room=([A-Za-z0-9]+)/) || [])[1] + ".json?shallow=true"); console.log("[db] room keys after 6s: " + (await r.text()).replace(/\s+/g, " ").slice(0, 200)); } roomIdSeen = (hash.match(/room=([A-Za-z0-9]+)/) || [])[1] || null; if (REAL) console.log("test room: " + roomIdSeen);
     const guest = await ctx.newPage();
     guest.on("pageerror", e => errors.push("guest: " + e));
     guest.on("dialog", d => d.accept());
     await guest.goto(base + hash + "&as=guest");
     await guest.evaluate(() => localStorage.removeItem("frng_name"));
-    await guest.waitForSelector("#guestWho .gw-btn", { timeout: 15000 });
-    const names = await guest.$$eval("#guestWho .gw-name", els => els.map(e => e.textContent).sort());
+    await guest.waitForSelector("#guestWho .gw-btn", { timeout: REAL ? 60000 : 15000 });
+    await guest.waitForFunction(() => document.querySelectorAll("#guestWho .gw-name").length >= 5, null, { timeout: REAL ? 90000 : 15000 }).catch(() => {});
+    if (REAL) console.log("[guest] after wait: status=" + JSON.stringify(await guest.evaluate(() => ({ st: (document.getElementById("roomStatus")||{}).textContent, rows: document.querySelectorAll("#pasteGridBody tr").length, who: (document.getElementById("guestWho")||{}).innerText && document.getElementById("guestWho").innerText.slice(0,160) }))));
+    const names = await guest.$eval("#guestWho .gw-name", els => els.map(e => e.textContent).sort());
     check("guest sees all 5 BA names", names.length === 5, names.join(","));
     await guest.locator("#guestWho .gw-btn", { hasText: "Priya Nair" }).click();
-    await guest.waitForFunction(N => [...document.querySelectorAll("#pasteGridBody tr")].filter(t => t.querySelector('td[data-col="key"]').textContent.trim()).length >= N, N, { timeout: 20000 }).catch(() => {});
+    await guest.waitForFunction(N => [...document.querySelectorAll("#pasteGridBody tr")].filter(t => t.querySelector('td[data-col="key"]').textContent.trim()).length >= N, N, { timeout: REAL ? 90000 : 20000 }).catch(() => {});
     const gCount = await guest.evaluate(() => [...document.querySelectorAll("#pasteGridBody tr")].filter(t => t.querySelector('td[data-col="key"]').textContent.trim()).length);
     check("guest receives all " + N + " tickets", gCount === N, gCount + " rows, " + (Date.now() - t0) + " ms");
     const mine = await guest.evaluate(() => [...document.querySelectorAll("#pasteGridBody tr")].filter(t => !t.classList.contains("xl-hidden") && t.querySelector('td[data-col="key"]').textContent.trim()).length);
@@ -103,7 +109,7 @@ const N = 250;
 
     // 5. guest edit reaches owner; owner edit reaches guest
     t0 = Date.now();
-    await guest.evaluate(() => { const tr = [...document.querySelectorAll("#pasteGridBody tr")].find(t => t.querySelector('td[data-col="key"]').textContent === "TIC03-1250"); const td = tr.querySelector('td[data-col="comments"]'); td.textContent = "guest edit scale"; td.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("pasteGridBody").dispatchEvent(new Event("input", { bubbles: true })); });
+    await guest.evaluate(N => { const tr = [...document.querySelectorAll("#pasteGridBody tr")].find(t => t.querySelector('td[data-col="key"]').textContent === "TIC03-" + (1000 + N)); const td = tr.querySelector('td[data-col="comments"]'); td.textContent = "guest edit scale"; td.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("pasteGridBody").dispatchEvent(new Event("input", { bubbles: true })); }, N);
     await owner.waitForFunction(() => [...document.querySelectorAll("#pasteGridBody tr")].some(t => t.querySelector('td[data-col="comments"]').textContent === "guest edit scale"), null, { timeout: 8000 }).catch(() => {});
     check("guest edit on ticket 250 reaches the owner", await owner.evaluate(() => [...document.querySelectorAll("#pasteGridBody tr")].some(t => t.querySelector('td[data-col="comments"]').textContent === "guest edit scale")), (Date.now() - t0) + " ms");
 
@@ -124,7 +130,10 @@ const N = 250;
     const gen = await owner.evaluate(() => ({ status: (document.getElementById('statusMsg').textContent || '').trim().slice(0, 200), panel: (document.getElementById('generatedFilesPanel').textContent || '').trim().slice(0, 160), cls: document.getElementById('statusMsg').className }));
     check('Generate finishes with 250 tickets and no error', (downloads.length > 0 || gen.panel.length > 0) && !/is-bad|error/.test(gen.cls) && errors.length === 0, (Date.now() - t0) + ' ms ' + JSON.stringify(gen) + ' downloads ' + downloads.length);
   } catch (e) { fail++; console.log("FAIL test crashed: " + (e && e.stack || e)); }
-  finally { await browser.close(); server.close(); }
+  finally {
+    await browser.close(); server.close();
+    if (REAL && roomIdSeen) { try { const r = await fetch("https://odessa-releasenotesgenerator-default-rtdb.asia-southeast1.firebasedatabase.app/rooms/" + roomIdSeen + ".json", { method: "DELETE" }); console.log("test room deleted: HTTP " + r.status); } catch (e) { console.log("could not delete test room " + roomIdSeen + ": " + e.message); } }
+  }
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })();
