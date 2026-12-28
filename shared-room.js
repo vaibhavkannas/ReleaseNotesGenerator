@@ -190,7 +190,15 @@
         if (prev && prev.v[i] !== val) { pend[id + ":" + i] = { remote: val, base: prev.v[i] }; keep[i] = prev.v[i]; }
         return;
       }
-      if ((td.textContent || "").trim() !== val) td.textContent = val;
+      var cur = (td.textContent || "").trim();
+      if (prev && cur !== prev.v[i] && cur !== val) {
+        // This person changed the cell but it is not saved yet (it saves a quarter second later).
+        // A teammate changing another cell of the same row must not wipe it: keep the local text
+        // and the old baseline, so the next save sends it.
+        keep[i] = prev.v[i];
+        return;
+      }
+      if (cur !== val) td.textContent = val;
     });
     last[id] = { o: o, v: keep };
     if (!prev || prev.o !== o) {
