@@ -71,7 +71,6 @@ const EXAMPLE_TICKET_ROWS = [
   ["Defect", "TIC03-1", "Malformed Statement Invoice file", "Medium", "Code Drop Defects", "Bug", "", "Core", "8", "8", "0", ""],
 ];
 
-let uploadedTemplateBuffer = null;
 
 // ---------- Storage abstraction (safe autosave; degrades to in-memory if localStorage is unavailable) ----------
 
@@ -108,8 +107,9 @@ const Store = (function () {
 })();
 
 const AUTOSAVE_KEY = "frng_autosave_v1";
-const CUSTOM_TEMPLATE_KEY = "frng_custom_template_v1";
-const CUSTOM_TEMPLATE_NAME_KEY = "frng_custom_template_name_v1";
+// Drop any custom template an earlier version remembered in this browser.
+Store.remove("frng_custom_template_v1");
+Store.remove("frng_custom_template_name_v1");
 
 // ---------- Auto-fill visual marking ----------
 
@@ -1220,7 +1220,6 @@ document.addEventListener("DOMContentLoaded", () => {
   updateAllSectionCollapseStates();
   const readyPanel = document.getElementById("readinessPanel");
   if (readyPanel) readyPanel.addEventListener("click", onReadinessClick);
-  loadRememberedTemplateIfAny();
 
   document.querySelectorAll("[data-add]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -1260,11 +1259,6 @@ document.addEventListener("DOMContentLoaded", () => {
       updateSiteDetailVisibility();
     });
   });
-
-  document.getElementById("uploadTemplateBtn").addEventListener("click", () => {
-    document.getElementById("templateFile").click();
-  });
-  document.getElementById("templateFile").addEventListener("change", onTemplateFileSelected);
 
   document.getElementById("downloadTemplateBtn").addEventListener("click", onDownloadBundledTemplate);
 
@@ -1659,93 +1653,11 @@ function getSelectedSites() {
   return Array.from(document.querySelectorAll('input[name="site"]:checked')).map(cb => cb.value);
 }
 
-// ---------- Template selection (bundled default / session upload / remembered custom) ----------
+// ---------- Template ----------
+// Release notes are always built from the bundled template. Custom uploads were
+// removed: saving a .docx in Word strips the markers the generator relies on.
 
-// Close the header's template menu after a choice or a click elsewhere.
-document.addEventListener("click", (e) => {
-  const menu = document.getElementById("templateMenu");
-  if (menu.open && (!menu.contains(e.target) || e.target.closest(".menu-item"))) menu.open = false;
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.getElementById("templateMenu").open = false;
-});
-
-function arrayBufferToBase64(buf) {
-  let binary = "";
-  const bytes = new Uint8Array(buf);
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-function base64ToArrayBuffer(b64) {
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-function setTemplateStatus(html) {
-  document.getElementById("templateStatus").innerHTML = html;
-}
-
-function renderBundledTemplateStatus() {
-  setTemplateStatus(`<span class="dot dot-ok"></span><span>Using bundled template</span>`);
-  document.getElementById("forgetTemplateBtn").classList.add("hidden");
-}
-
-function renderCustomTemplateStatus(name, remembered) {
-  const rememberedNote = remembered ? " (remembered in this browser)" : "";
-  setTemplateStatus(`<span class="dot dot-ok"></span><span>Using: ${escapeHtml(name)}${rememberedNote}</span>`);
-  document.getElementById("forgetTemplateBtn").classList.remove("hidden");
-}
-
-function loadRememberedTemplateIfAny() {
-  document.getElementById("forgetTemplateBtn").addEventListener("click", () => {
-    uploadedTemplateBuffer = null;
-    Store.remove(CUSTOM_TEMPLATE_KEY);
-    Store.remove(CUSTOM_TEMPLATE_NAME_KEY);
-    renderBundledTemplateStatus();
-  });
-
-  const b64 = Store.get(CUSTOM_TEMPLATE_KEY);
-  const name = Store.get(CUSTOM_TEMPLATE_NAME_KEY);
-  if (b64) {
-    try {
-      uploadedTemplateBuffer = base64ToArrayBuffer(b64);
-      renderCustomTemplateStatus(name || "custom template.docx", true);
-      return;
-    } catch (e) { /* fall through to bundled */ }
-  }
-  renderBundledTemplateStatus();
-}
-
-async function onTemplateFileSelected(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  uploadedTemplateBuffer = await file.arrayBuffer();
-
-  let remember = confirm(`Remember "${file.name}" as your default template in this browser?\n\nOK = remember it here (used automatically next time you open this app on this device).\nCancel = use it for this session only.`);
-  if (remember) {
-    try {
-      const okT = Store.set(CUSTOM_TEMPLATE_KEY, arrayBufferToBase64(uploadedTemplateBuffer));
-      Store.set(CUSTOM_TEMPLATE_NAME_KEY, file.name);
-      if (!okT) { remember = false; alert("The template is too big to remember in this browser, so it is used for this session only."); }
-    } catch (err) {
-      console.warn("Could not remember template (storage limit?)", err);
-    }
-  }
-  renderCustomTemplateStatus(file.name, remember);
-}
-
-// Lets someone grab the app's own default Release Notes template as a
-// starting point for a custom one -- edit it in Word, then use "Use a
-// different template" to upload the result. Always fetches the true
-// bundled template directly (bypassing uploadedTemplateBuffer even if a
-// custom one is currently active), since the whole point is a known-good
-// baseline to build from, not whatever happens to be in use right now.
+// Lets someone look at the Release Notes template the app builds from.
 async function onDownloadBundledTemplate() {
   const btn = document.getElementById("downloadTemplateBtn");
   const originalText = btn.textContent;
@@ -2514,13 +2426,13 @@ function escapeHtml(str) {
 // this site), add a "No RBS Impact" note alongside it if none of those
 // tickets are actually RBS-type (e.g. all EBC) -- since "Business
 // Configuration" covers RBS, EBC, and other types together, having *some*
-// ticket there doesn't mean RBS itself was touched. Older or custom
-// templates that predate this block simply won't have this note added,
+// ticket there doesn't mean RBS itself was touched. A template
+// without this block simply won't have this note added,
 // rather than failing -- this is additive, not load-bearing like the
 // table/NA blocks fillSection requires.
 // The "Cross-Site (Core)*" table row and its Yes/No/Both explanation appear in
 // the Partner Portal notes only (always, there). Other sites drop both blocks.
-// A custom template without the markers is left untouched.
+// A template without the markers is left untouched.
 function applyCrossSiteBlocks(xml, site) {
   ["ROW", "NOTE"].forEach(part => {
     const startTag = `<!--BLOCK:CROSSSITE:${part}_START-->`;
@@ -2569,7 +2481,7 @@ function fillSection(xml, key, rows) {
 
   if (tStart === -1 || nStart === -1 || tEnd < tStart + tableEndTag.length || nEnd < nStart + naEndTag.length ||
       xml.indexOf(tableEndTag) < tStart || xml.indexOf(naEndTag) < nStart) {
-    throw new Error(`Template markers for section "${key}" not found or incomplete. The uploaded template may not be compatible.`);
+    throw new Error(`Template markers for section "${key}" not found or incomplete. Please refresh the page and try again.`);
   }
 
   const tableBlock = xml.substring(tStart, tEnd);
@@ -2580,7 +2492,7 @@ function fillSection(xml, key, rows) {
   const rowStart = tableBlock.indexOf(rowStartTag);
   const rowEnd = tableBlock.indexOf(rowEndTag) + rowEndTag.length;
   if (rowStart === -1 || tableBlock.indexOf(rowEndTag) < rowStart) {
-    throw new Error(`Template row markers for section "${key}" not found. The uploaded template may not be compatible.`);
+    throw new Error(`Template row markers for section "${key}" not found. Please refresh the page and try again.`);
   }
   const rowTplRaw = tableBlock.substring(rowStart + rowStartTag.length, tableBlock.indexOf(rowEndTag));
 
@@ -3111,11 +3023,11 @@ async function onGenerate() {
   statusEl.textContent = "Generating…";
 
   try {
-    const templateResp = uploadedTemplateBuffer ? null : await fetch(TEMPLATE_URL);
-    if (templateResp && !templateResp.ok) {
+    const templateResp = await fetch(TEMPLATE_URL);
+    if (!templateResp.ok) {
       throw new Error(`Could not load the Release Notes template (HTTP ${templateResp.status}). Try refreshing the page.`);
     }
-    const templateBuffer = uploadedTemplateBuffer || await templateResp.arrayBuffer();
+    const templateBuffer = await templateResp.arrayBuffer();
     const files = [];
     const allUnresolvedTokens = new Set();
 
@@ -3157,13 +3069,12 @@ async function onGenerate() {
 
     lastGeneratedFiles = files;
     renderGeneratedFilesPanel(files);
-    // Unresolved tokens mean the underlying template (almost always a
-    // custom-uploaded one) doesn't fully match what this app expects -- the
+    // Unresolved tokens mean the underlying template doesn't fully match what this app expects -- the
     // file is still generated and downloadable, but will have literal
     // "{{TOKEN}}" text visible somewhere. Surfacing this beats a silent
     // console.warn nobody but a developer would ever see.
     const tokenWarning = allUnresolvedTokens.size
-      ? ` ${allUnresolvedTokens.size} template placeholder(s) didn't get filled in (${[...allUnresolvedTokens].join(", ")}) — the uploaded template may not fully match this app's expected format.`
+      ? ` ${allUnresolvedTokens.size} template placeholder(s) didn't get filled in (${[...allUnresolvedTokens].join(", ")}) — please refresh the page and generate again.`
       : "";
     if (tsrWarning) {
       statusEl.className = "status-msg error";

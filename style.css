@@ -74,24 +74,6 @@ body {
   opacity: 0.85;
 }
 
-.template-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  background: rgba(255,255,255,0.12);
-  padding: 4px 10px;
-  border-radius: 20px;
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.dot-ok { background: #6ee7a0; }
-
 .link-btn {
   background: none;
   border: none;
@@ -1183,7 +1165,7 @@ body.room-live .xl-bar [data-act="undo"], body.room-live .xl-bar [data-act="redo
 
 body.room-guest main > section.card:not(#ticketsCard),
 body.room-guest #draftBanner,
-body.room-guest .template-status,
+body.room-guest #downloadTemplateBtn,
 body.room-guest #ticketsCard > h2,
 body.room-guest #ticketsCard > p.hint,
 body.room-guest #jiraImport,
@@ -1324,7 +1306,6 @@ body.room-guest .layout { display: block; max-width: 1500px; }
   .side-rail .generate-card { order: 2; position: static; box-shadow: var(--shadow); }
 }
 
-.privacy-note { font-size: 12px; opacity: .85; margin-left: 4px; }
 /* Wide screens: header stays, the two columns scroll on their own */
 @media (min-width: 1100px) {
   body:not(.room-guest) { height: 100vh; overflow: hidden; }
@@ -1469,22 +1450,9 @@ body.room-guest .how-btn { display: none; }
 .hdr-gen #generateBtn.is-numb, .hdr-gen #generateBtn.is-numb:hover { background: rgba(255,255,255,.28); color: #fff; box-shadow: none; }
 body.room-guest .hdr-gen { display: none; }
 @media (min-width: 1100px) { .app-header-inner { flex-wrap: nowrap; } .app-header .subtitle { white-space: nowrap; } }
-@media (max-width: 1399px) { .app-header .privacy-note { display: none; } }
 
-/* Header right side: template menu + help, then Generate */
+/* Header right side: template download + help, then Generate */
 .hdr-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.app-header .template-status { position: relative; display: block; background: none; padding: 0; margin: 0; opacity: 1; }
-.template-status summary, .hdr-link { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 13px; cursor: pointer; list-style: none; white-space: nowrap; }
-.template-status summary::-webkit-details-marker { display: none; }
-.template-status summary::after { content: "▾"; font-size: 10px; opacity: .7; }
-.template-status summary:hover, .template-status[open] summary, .hdr-link:hover { background: rgba(255,255,255,.14); }
-.template-status #templateStatus { display: flex; align-items: center; gap: 6px; }
-.template-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 260px; padding: 6px; background: #fff; color: #123b57; border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.22); }
-.template-menu .menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
-.template-menu .menu-item:hover { background: #eef4f9; }
-.template-menu .menu-item.hidden { display: none; }
-.app-header .template-menu .privacy-note { display: block; margin: 6px 0 0; padding: 8px 10px 4px; border-top: 1px solid #e1e9ef; font-size: 12px; color: #5c7385; opacity: 1; line-height: 1.4; }
-body.room-guest .app-header .template-status { display: none; }
-body.room-guest .hdr-actions { margin-left: 0; }
-/* keep help and template menu beside Generate */
+.hdr-link { height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.hdr-link:hover { background: rgba(255,255,255,.14); }
 .app-header .hdr-gen { margin: 0; flex: none; }

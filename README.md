@@ -8,7 +8,7 @@ A fully client-side tool for generating Odessa FOCUS release notes `.docx` files
 
 - `assets/master_template.docx` is a version of the base Word template with the dynamic fields replaced by `{{TOKEN}}` placeholders, and each data section (Business Configuration, Requirements, Tasks Completed, Code Drop Defects) wrapped in HTML-style comment markers that mark a repeatable table row plus a fallback "NA" block.
 - `app.js` fetches that template, unzips it in-browser with JSZip, clones the row markup once per ticket you enter, fills in every token, and re-zips it into a downloadable `.docx` — one per site you select.
-- Nothing leaves your browser. The "Use a different template" option lets you swap in another docx, as long as it has the same token/marker structure (advanced use only).
+- Release notes are always built from the bundled template (`assets/master_template.docx`). To change it, update that file and bump `TEMPLATE_VERSION` in `app.js`. Do not re-save it in Word: Word deletes the hidden markers the app needs.
 
 ## Sections & rules encoded in the app
 
