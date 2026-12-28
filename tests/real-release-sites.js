@@ -50,7 +50,7 @@ const VER = { "Core": ["118.7.41.1", "7.41.1", "4.24.12"], "Partner Portal": ["1
   const pw = findPlaywright();
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromium() });
+  const browser = await (process.env.BROWSER && process.env.BROWSER !== "chromium" ? pw[process.env.BROWSER].launch({ headless: true }) : pw.chromium.launch({ headless: true, executablePath: findChromium() }));
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(String(e))); p.on("dialog", d => d.accept());
   await p.goto(base);

@@ -27,7 +27,7 @@ const SNAP = () => { const o = {}; document.querySelectorAll("#pasteGridBody tr"
   const pw = findPlaywright(); let roomId = null;
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromium() });
+  const browser = await (process.env.BROWSER && process.env.BROWSER !== "chromium" ? pw[process.env.BROWSER].launch({ headless: true }) : pw.chromium.launch({ headless: true, executablePath: findChromium() }));
   const errors = [];
   const mk = async (label, w) => { const c = await browser.newContext({ viewport: { width: 1300, height: 800 } }); const pg = await c.newPage(); pg.on("pageerror", e => errors.push(label + ": " + e)); pg.on("dialog", d => d.accept()); return pg; };
   try {

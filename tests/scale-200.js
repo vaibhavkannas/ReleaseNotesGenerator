@@ -37,7 +37,7 @@ const N = +process.env.N || (REAL ? 200 : 250);
   if (!pw) { console.log("SKIP scale-200: playwright-core not found"); return; }
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const browser = await pw.chromium.launch({ headless: true, executablePath: findChromium() });
+  const browser = await (process.env.BROWSER && process.env.BROWSER !== "chromium" ? pw[process.env.BROWSER].launch({ headless: true }) : pw.chromium.launch({ headless: true, executablePath: findChromium() }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     const owner = await ctx.newPage();
