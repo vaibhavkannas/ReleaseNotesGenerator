@@ -32,13 +32,13 @@ body {
 }
 
 .app-header-inner {
-  max-width: 1180px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 18px 24px;
+  padding: 8px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -49,8 +49,8 @@ body {
 }
 
 .brand-mark {
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   background: rgba(255,255,255,0.15);
   display: flex;
@@ -63,14 +63,14 @@ body {
 }
 
 .app-header h1 {
-  font-size: 19px;
+  font-size: 17px;
   margin: 0;
   font-weight: 650;
 }
 
 .subtitle {
-  margin: 2px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
   opacity: 0.85;
 }
 
@@ -78,9 +78,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 12px;
   background: rgba(255,255,255,0.12);
-  padding: 7px 12px;
+  padding: 4px 10px;
   border-radius: 20px;
 }
 
@@ -1461,3 +1461,12 @@ body.room-guest .how-btn { display: none; }
 /* guest bar sits on white: the header-style link would be white on white */
 .gw-me .link-btn { color: #0b6aa6; font-size: 13px; font-weight: 600; text-decoration: underline; padding: 4px 8px; border: 1px solid #c3dcee; border-radius: 6px; background: #f3f9fd; }
 .gw-me .link-btn:hover { background: #e3f1fb; }
+
+/* Generate lives in the sticky top bar so it is always in view */
+.hdr-gen { flex: none; margin-left: auto; }
+.hdr-gen #generateBtn { background: #fff; color: var(--accent-dark); font-weight: 700; font-size: 14px; padding: 8px 18px; border: 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.hdr-gen #generateBtn:hover { background: #eaf4fb; }
+.hdr-gen #generateBtn.is-numb, .hdr-gen #generateBtn.is-numb:hover { background: rgba(255,255,255,.28); color: #fff; box-shadow: none; }
+body.room-guest .hdr-gen { display: none; }
+@media (min-width: 1100px) { .app-header-inner { flex-wrap: nowrap; } .app-header .subtitle { white-space: nowrap; } }
+@media (max-width: 1399px) { .app-header .privacy-note { display: none; } }

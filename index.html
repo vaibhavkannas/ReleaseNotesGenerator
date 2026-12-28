@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOCUS Release Notes Generator</title>
-<link rel="stylesheet" href="style.css?v=132" />
+<link rel="stylesheet" href="style.css?v=134" />
 </head>
 <body>
 <div class="app">
@@ -52,6 +52,9 @@
         <button type="button" id="forgetTemplateBtn" class="link-btn hidden">Use bundled template</button>
         <input type="file" id="templateFile" accept=".docx" hidden />
         <span class="privacy-note" title="Nothing you enter is uploaded anywhere.">🔒 Runs in your browser</span>
+      </div>
+      <div class="hdr-gen">
+        <button type="button" id="generateBtn" class="btn btn-large">Generate release notes</button>
       </div>
     </div>
   </header>
@@ -474,7 +477,6 @@
         Also generate Test Summary Report
       </label>
       <div id="tsrTotalsPreview" class="tsr-totals-preview"></div>
-      <button type="button" id="generateBtn" class="btn btn-primary btn-large">Generate release notes</button>
       <div id="statusMsg" class="status-msg"></div>
     </section>
   </aside>
@@ -542,10 +544,10 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-<script src="parsers.js?v=132"></script>
-<script src="app.js?v=132"></script>
-<script src="excel-grid.js?v=132"></script>
-<script src="shared-room.js?v=132"></script>
-<script src="extras.js?v=132"></script>
+<script src="parsers.js?v=134"></script>
+<script src="app.js?v=134"></script>
+<script src="excel-grid.js?v=134"></script>
+<script src="shared-room.js?v=134"></script>
+<script src="extras.js?v=134"></script>
 </body>
 </html>

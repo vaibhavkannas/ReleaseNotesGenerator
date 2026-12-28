@@ -92,13 +92,14 @@ const N = +process.env.N || (REAL ? 200 : 250);
     const hash = await owner.evaluate(() => location.hash); if (process.env.DEBUG) { await owner.waitForTimeout(6000); const r = await fetch("https://odessa-releasenotesgenerator-default-rtdb.asia-southeast1.firebasedatabase.app/rooms/" + (hash.match(/room=([A-Za-z0-9]+)/) || [])[1] + ".json?shallow=true"); console.log("[db] room keys after 6s: " + (await r.text()).replace(/\s+/g, " ").slice(0, 200)); } roomIdSeen = (hash.match(/room=([A-Za-z0-9]+)/) || [])[1] || null; if (REAL) console.log("test room: " + roomIdSeen);
     const guest = await ctx.newPage();
     guest.on("pageerror", e => errors.push("guest: " + e));
+    if (process.env.GDEBUG) { guest.on("console", m => console.log("[guest console " + m.type() + "] " + m.text().slice(0, 300))); guest.on("requestfailed", r => console.log("[guest requestfailed] " + r.url().slice(0, 120))); }
     guest.on("dialog", d => d.accept());
     await guest.goto(base + hash + "&as=guest");
     await guest.evaluate(() => localStorage.removeItem("frng_name"));
     await guest.waitForSelector("#guestWho .gw-btn", { timeout: REAL ? 60000 : 15000 });
     await guest.waitForFunction(() => document.querySelectorAll("#guestWho .gw-name").length >= 5, null, { timeout: REAL ? 90000 : 15000 }).catch(() => {});
     if (REAL) console.log("[guest] after wait: status=" + JSON.stringify(await guest.evaluate(() => ({ st: (document.getElementById("roomStatus")||{}).textContent, rows: document.querySelectorAll("#pasteGridBody tr").length, who: (document.getElementById("guestWho")||{}).innerText && document.getElementById("guestWho").innerText.slice(0,160) }))));
-    const names = await guest.$eval("#guestWho .gw-name", els => els.map(e => e.textContent).sort());
+    const names = await guest.$$eval("#guestWho .gw-name", els => els.map(e => e.textContent).sort());
     check("guest sees all 5 BA names", names.length === 5, names.join(","));
     await guest.locator("#guestWho .gw-btn", { hasText: "Priya Nair" }).click();
     await guest.waitForFunction(N => [...document.querySelectorAll("#pasteGridBody tr")].filter(t => t.querySelector('td[data-col="key"]').textContent.trim()).length >= N, N, { timeout: REAL ? 90000 : 20000 }).catch(() => {});
